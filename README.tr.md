@@ -63,6 +63,10 @@ build.bat
 
 Testler: `tests\kontrol.bat` birim testlerini çalıştırır, sonra kodu kasten bozup testlerin yakalayıp yakalamadığına bakar. `tests\hizli.bat` ayrıca gerçek pencereyi sahte tıklamalarla sürer (önce pcCeiling'i kapat).
 
+## Sorumluluk reddi
+
+pcCeiling işlemcinin ve ekran kartının güç ve frekans sınırlarını değiştirir, yönetici hakkıyla çalışır. "Olduğu gibi" sunulur, hiçbir garanti verilmez. **Kullanım tamamen kendi sorumluluğundadır:** programı kullanmaktan doğan hasar, veri kaybı, kararsızlık ya da başka bir sorundan geliştirici sorumlu tutulamaz.
+
 ## Lisans
 
 [MIT](LICENSE) © 2026 antagonist.g

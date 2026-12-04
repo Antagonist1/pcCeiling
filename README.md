@@ -63,6 +63,10 @@ build.bat
 
 Tests: `tests\kontrol.bat` runs the unit tests and then deliberately breaks the code to check the tests catch it. `tests\hizli.bat` also drives the real window with simulated clicks (close pcCeiling first).
 
+## Disclaimer
+
+pcCeiling changes your processor's and graphics card's power and frequency limits, and runs with administrator rights. It is provided "as is", without warranty of any kind. **Use it at your own risk:** the developer takes no responsibility for any damage, data loss, instability or other problem that results from using it.
+
 ## License
 
 [MIT](LICENSE) © 2026 antagonist.g
