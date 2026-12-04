@@ -3,24 +3,22 @@
 English notes for the Release notes window (embedded in the exe, Settings › About › Release notes). Same versions, same order as CHANGELOG.md; tools\yayinla.ps1 moves [Unreleased] into the new version in both files.
 
 ## [Unreleased]
-Your CPU and GPU are now set together in one profile. The system monitor was renewed and shows fan speed, and new protections for overheating and sleep arrived.
+
+## [1.0.0] - 2026-12-04
+Your CPU and GPU are now set together in one profile; the program speaks English too and comes with a setup file. The system monitor was renewed, and new protections for overheating and sleep arrived.
 
 ### Added
-- English interface: pick it in Settings › Appearance › Language; Auto follows the Windows language
+- shared profiles: every profile sets the CPU and the GPU together; "+ New profile" under the list saves the current setting, and you can save your profiles to a file and carry them to another computer
 - installer: you can now use it with a setup file or without installing, from a single folder; uninstalling also undoes the limits
-- shared profiles: every profile sets the CPU and the GPU together; "+ New profile" under the list saves the current setting
+- language and theme: pick a Turkish or English interface and an Auto, Light or Dark theme in Settings; Auto follows Windows
 - temperature protection: warns you when the degree you chose is passed; if you like, it switches to a quiet profile and returns once cooled
-- fan speed: shown on the CPU and GPU cards in the system monitor
-- moving profiles: save your profiles to a file and carry them to another computer
-- theme choice: pick Auto, Light or Dark in Settings
 - update news: tells you in the tray and in Settings when a new version is out
 
 ### Changed
 - new name: the program is now pcCeiling; it limits the GPU as well as the CPU
 - simpler Speed limit: the ceiling, when it applies and Turbo come first; the other settings sit under Advanced, with what they do
 - editing a profile: when you change a setting the profile stays selected and shows "edited"; Save or Revert is up to you
-- system monitor: all cards share one layout, each with one standout value
-- layout for your screen: the window arranges itself for a wide or a tall screen
+- system monitor: all cards share one layout, and the CPU and GPU cards show fan speed; the window arranges itself for a wide or a tall screen
 
 ### Fixed
 - coming back from sleep: limits are applied again by themselves when the computer wakes up

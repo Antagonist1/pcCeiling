@@ -3,24 +3,22 @@
 Notlar bu dosyadan okunur (exe'ye gömülü, Ayarlar › Hakkında › Sürüm notları). Yeni maddeler önce [Unreleased] altına yazılır; tools\yayinla.ps1 onları sürüme taşır.
 
 ## [Unreleased]
-İşlemci ve ekran kartı artık tek profilde birlikte ayarlanıyor. Sistem izleyici yenilendi, fan hızı da görünüyor; aşırı ısınma ve uyku için yeni korumalar geldi.
+
+## [1.0.0] - 2026-12-04
+İşlemci ve ekran kartı artık tek profilde birlikte ayarlanıyor; program İngilizce de kullanılabiliyor ve kurulum dosyasıyla geliyor. Sistem izleyici yenilendi, aşırı ısınma ve uyku için yeni korumalar geldi.
 
 ### Added
-- İngilizce arayüz: Ayarlar › Görünüm › Dil'den seçiyorsun; Otomatik, Windows'un diline uyuyor
+- ortak profiller: her profil işlemciyi ve ekran kartını birlikte ayarlıyor; listenin altındaki "+ Yeni profil" o anki ayarı kaydediyor, profillerini dosyaya alıp başka bilgisayara da taşıyabiliyorsun
 - kurulum: artık kurulum dosyasıyla ya da kurmadan, tek klasörden kullanabiliyorsun; kaldırınca sınırlar da geri alınıyor
-- ortak profiller: her profil işlemciyi ve ekran kartını birlikte ayarlıyor; listenin altındaki "+ Yeni profil" o anki ayarı kaydediyor
+- dil ve tema: Ayarlar'da Türkçe ya da İngilizce arayüz, Otomatik, Açık ya da Koyu tema seçebiliyorsun; Otomatik Windows'a uyuyor
 - sıcaklık koruması: belirlediğin derece aşılınca haber veriyor; istersen sessiz profile geçip soğuyunca geri dönüyor
-- fan hızı: sistem izleyicide işlemci ve ekran kartı kartlarında görünüyor
-- profilleri taşıma: profillerini dosyaya alıp başka bilgisayara aktarabiliyorsun
-- tema seçimi: Ayarlar'da Otomatik, Açık ya da Koyu seçebiliyorsun
 - güncelleme haberi: yeni sürüm çıkınca tepside ve Ayarlar'da haber veriyor
 
 ### Changed
 - yeni ad: program artık pcCeiling; işlemciyle birlikte ekran kartını da sınırlıyor
 - sade Hız sınırı: tavan, ne zaman geçerli olduğu ve Turbo önde; öbür ayarlar Gelişmiş'te, ne işe yaradığıyla
 - profilde değişiklik: ayar değişince profil seçili kalıyor ve "değişti" yazıyor; Kaydet ya da Geri al senin elinde
-- sistem izleyici: bütün kartlar aynı düzende, her kartta öne çıkan tek değer
-- ekrana göre düzen: pencere geniş ya da dik ekrana göre kendini düzenliyor
+- sistem izleyici: bütün kartlar aynı düzende, işlemci ve ekran kartında fan hızı da görünüyor; pencere geniş ya da dik ekrana göre kendini düzenliyor
 
 ### Fixed
 - uykudan dönüş: bilgisayar uyanınca sınırlar kendiliğinden yeniden uygulanıyor
