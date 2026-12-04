@@ -1,0 +1,70 @@
+# pcCeiling
+
+**CPU & GPU throttling for Windows laptops**
+
+Türkçe: [README.tr.md](README.tr.md)
+
+Put a ceiling on your CPU and GPU: cooler, quieter, longer on battery.
+
+<p align="center">
+  <img src=".github/img/speed-limit.png" alt="Speed limit page: CPU ceiling and GPU power target" width="46%">
+  <img src=".github/img/system-monitor.png" alt="System monitor page: CPU, GPU, FPS, RAM, disk, network, fan" width="46%">
+</p>
+
+The interface is in Turkish and English (Settings › Appearance › Language; Auto follows Windows).
+
+## What it does
+
+- **CPU ceiling.** Caps the processor's top frequency and "maximum processor state" in the Windows power plan, with a Turbo Boost switch. Set it to apply always, only on battery, or only on AC, or use separate limits for each.
+- **GPU power target.** Pick a watt value for an NVIDIA GPU. The driver on most laptops refuses to change the real power limit, so pcCeiling measures the GPU's power once a second and moves the core clock cap to hold your target.
+- **GPU clock cap.** Or lock the GPU's top clock to a fixed value.
+- **Profiles.** One profile sets the CPU and the GPU together. Switch from the window or the tray menu; export and import them as a file.
+- **System monitor.** CPU, GPU, FPS, RAM, disk, network and fan speed, live, with graphs.
+- **Temperature protection.** Warns you when the CPU or GPU passes a temperature you choose, and can switch to a quieter profile until it cools down.
+- **Lives in the tray.** Starts with Windows if you want, remembers your last profile, re-applies the limits after sleep, light and dark themes.
+
+## Requirements
+
+- Windows 10 or 11.
+- .NET Framework 4.5 or newer (already part of Windows 10 and 11).
+- NVIDIA GPU for the GPU features. CPU limits work without one.
+- Admin mode (Settings › Admin mode, one UAC prompt, then it starts elevated without asking again) for the GPU limit and fan speeds.
+
+Developed and tested on one laptop (AMD Ryzen 7 7840HS, NVIDIA RTX 4060 Laptop). Intel hybrid CPUs are handled in the code but not tested.
+
+## Install
+
+Download from the [Releases](https://github.com/Antagonist1/pcCeiling/releases) page:
+
+- **`pcCeiling-<version>-setup.exe`**: installer, adds a Start menu entry.
+- **`pcCeiling-<version>-portable.zip`**: unzip anywhere and run `pcCeiling.exe`. Settings still live in `%APPDATA%\pcCeiling`.
+
+The executable is not code-signed, so Windows SmartScreen may warn you. Choose **More info › Run anyway**.
+
+pcCeiling checks for a new release once a day and only tells you; it never downloads anything by itself. You can turn this off in Settings.
+
+## Uninstall
+
+The uninstaller runs `pcCeiling.exe --reset`, which undoes everything the program set: the CPU ceiling goes back to unlimited, the GPU clock lock is released, and the Windows startup entry and the admin task are removed. It asks whether to delete your settings and profiles (`%APPDATA%\pcCeiling`); the default is to keep them.
+
+With the portable version run `pcCeiling.exe --reset` yourself before deleting the folder.
+
+## How it works
+
+The CPU ceiling is written into the active Windows power plan (processor maximum frequency and maximum processor state), so it holds even when pcCeiling is closed. The GPU side uses NVIDIA's NVML library to lock the core clock; that lock lasts until the computer restarts, and in power-target mode pcCeiling adjusts it while it runs. Nothing changes voltage and nothing overclocks.
+
+## Build from source
+
+You need only Windows; the build uses the C# compiler that ships with .NET Framework.
+
+```
+build.bat
+```
+
+Tests: `tests\kontrol.bat` runs the unit tests and then deliberately breaks the code to check the tests catch it. `tests\hizli.bat` also drives the real window with simulated clicks (close pcCeiling first).
+
+## License
+
+[MIT](LICENSE) © 2026 antagonist.g
+
+<p align="center"><sub>created by <a href="https://github.com/Antagonist1">antagonist.g</a></sub></p>

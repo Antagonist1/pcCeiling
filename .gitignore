@@ -1,0 +1,29 @@
+# Derleme ciktisi ve paketler (yayinda GitHub'a surum dosyasi olarak yuklenir)
+pcCeiling.exe
+pcCeiling.exe.config
+dist/
+*.zip
+*.7z
+
+# Deneme ciktilari ve yedekler
+tests/tools/out/
+goreli/
+
+# Yerel belgeler ve proje notlari (yerel yollar ve kisisel notlar icerir)
+DURUM.md
+CLAUDE.md
+docs/
+
+# Yasak sozcuk listesi (gizlilik taramasi okur; kendisi depoya girmez)
+tools/yasak.txt
+
+# Tek seferlik kisisel betikler ve denemeleri
+tools/ad-tasi.ps1
+tools/klasor-tasi.ps1
+tests/tools/ad-tasi-dene.ps1
+tests/tools/klasor-tasi-dene.ps1
+
+# Editor
+.vs/
+.vscode/
+.claude/
