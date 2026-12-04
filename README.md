@@ -25,10 +25,10 @@ The interface is in Turkish and English (Settings › Appearance › Language; A
 
 ## Who it's for
 
-Best for **NVIDIA gaming laptop owners** whose machine runs hot, loud or short on battery:
+Best for **NVIDIA gaming laptop owners** whose machine runs hot, loud or short on battery. pcCeiling does not control the fans: it cuts the power that high clock speeds burn. Less power means less heat, so the fans slow down and get quieter on their own.
 
 - **Gaming on a laptop.** Hold the GPU at a watt value you pick (say 50 W) for lower temperatures and fan noise, and lose little frame rate.
-- **Quiet work and meetings.** A "Quiet" profile keeps the fans down while you type, browse or call.
+- **Quiet work and meetings.** A "Quiet" profile lowers the clock speeds while you type, browse or call, so the machine stays cool and the fans stay quiet.
 - **Battery days.** Cap the CPU only on battery and leave full speed on AC; the limit follows the plug by itself.
 - **Summer heat and dusty fans.** Temperature protection switches to a quieter profile when a degree you set is passed, then returns once it cools.
 

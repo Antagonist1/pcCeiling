@@ -25,10 +25,10 @@ Arayüz Türkçe ve İngilizce (Ayarlar › Görünüm › Dil; Otomatik, Window
 
 ## Kimin işine yarar
 
-En çok **NVIDIA'lı oyun dizüstü** sahiplerine uygun; makinesi çok ısınan, gürültü yapan ya da pili çabuk biten herkese:
+En çok **NVIDIA'lı oyun dizüstü** sahiplerine uygun; makinesi çok ısınan, gürültü yapan ya da pili çabuk biten herkese. pcCeiling fanları yönetmez: ısınmanın asıl sebebi olan yüksek frekansın harcadığı gücü düşürür. Güç azalınca ısı azalır, fanlar da kendiliğinden yavaşlar ve sesi kısılır.
 
 - **Dizüstünde oyun.** Ekran kartını seçtiğin bir watt değerinde (örneğin 50 W) tutarsın; sıcaklık ve fan sesi düşer, kare hızı az kaybolur.
-- **Sessiz çalışma ve toplantı.** "Sessiz" profil, yazı yazarken, gezinirken ya da görüşmede fanları kısık tutar.
+- **Sessiz çalışma ve toplantı.** "Sessiz" profil, yazı yazarken, gezinirken ya da görüşmede frekansı düşürür; makine serin, fanlar sessiz kalır.
 - **Pille geçen gün.** İşlemciyi yalnız pildeyken sınırlarsın, prizde tam hız kalır; sınır fişe göre kendiliğinden değişir.
 - **Yaz sıcağı ve tozlu fan.** Sıcaklık koruması, belirlediğin derece aşılınca daha sessiz profile geçer, soğuyunca geri döner.
 
