@@ -23,6 +23,17 @@ The interface is in Turkish and English (Settings › Appearance › Language; A
 - **Temperature protection.** Warns you when the CPU or GPU passes a temperature you choose, and can switch to a quieter profile until it cools down.
 - **Lives in the tray.** Starts with Windows if you want, remembers your last profile, re-applies the limits after sleep, light and dark themes.
 
+## Who it's for
+
+Best for **NVIDIA gaming laptop owners** whose machine runs hot, loud or short on battery:
+
+- **Gaming on a laptop.** Hold the GPU at a watt value you pick (say 50 W) for lower temperatures and fan noise, and lose little frame rate.
+- **Quiet work and meetings.** A "Quiet" profile keeps the fans down while you type, browse or call.
+- **Battery days.** Cap the CPU only on battery and leave full speed on AC; the limit follows the plug by itself.
+- **Summer heat and dusty fans.** Temperature protection switches to a quieter profile when a degree you set is passed, then returns once it cools.
+
+It is less useful on a desktop PC, and the GPU features need an NVIDIA card.
+
 ## Requirements
 
 - Windows 10 or 11.

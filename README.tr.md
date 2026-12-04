@@ -23,6 +23,17 @@ Arayüz Türkçe ve İngilizce (Ayarlar › Görünüm › Dil; Otomatik, Window
 - **Sıcaklık koruması.** İşlemci ya da ekran kartı seçtiğin dereceyi geçince haber verir; istersen soğuyana kadar sessiz bir profile geçer.
 - **Tepside yaşar.** İstersen Windows ile başlar, son profili hatırlar, uykudan dönünce sınırları yeniden uygular; açık ve koyu tema vardır.
 
+## Kimin işine yarar
+
+En çok **NVIDIA'lı oyun dizüstü** sahiplerine uygun; makinesi çok ısınan, gürültü yapan ya da pili çabuk biten herkese:
+
+- **Dizüstünde oyun.** Ekran kartını seçtiğin bir watt değerinde (örneğin 50 W) tutarsın; sıcaklık ve fan sesi düşer, kare hızı az kaybolur.
+- **Sessiz çalışma ve toplantı.** "Sessiz" profil, yazı yazarken, gezinirken ya da görüşmede fanları kısık tutar.
+- **Pille geçen gün.** İşlemciyi yalnız pildeyken sınırlarsın, prizde tam hız kalır; sınır fişe göre kendiliğinden değişir.
+- **Yaz sıcağı ve tozlu fan.** Sıcaklık koruması, belirlediğin derece aşılınca daha sessiz profile geçer, soğuyunca geri döner.
+
+Masaüstü bilgisayarda daha az işe yarar; ekran kartı özellikleri için NVIDIA kart gerekir.
+
 ## Gereksinimler
 
 - Windows 10 ya da 11.
