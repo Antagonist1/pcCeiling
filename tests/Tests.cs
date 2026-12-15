@@ -118,6 +118,7 @@ static class Tests
         UpdateParsesRelease();
         UpdateComparesVersions();
         UpdateOncePerDay();
+        UpdateSpendsAndRestores();
         GridEmptySlotHidesCard();
         MonitorCpuTexts();
         MonitorCoreGroups();
@@ -168,6 +169,7 @@ static class Tests
         NewSettingsDefaults();
         NewSettingsClamp();
         NewSettingsRoundTrip();
+        UpdateResultRoundTrip();
         RamSettingsDefaults();
         RamSettingsClamp();
         RamSettingsTargetAboveStart();
@@ -404,6 +406,41 @@ static class Tests
         Is("guncelleme: bugun bakildiysa bakilmaz", "False", "" + Updates.Due("2026-12-04", day));
         Is("guncelleme: ertesi gun bakilir", "True", "" + Updates.Due("2026-12-03", day));
         Is("guncelleme: gun bicimi", "2026-12-04", Updates.Day(day));
+    }
+
+    static string Restored(string state, string version, string url, string current)
+    {
+        return Found(Updates.Restore(state, version, url, current));
+    }
+
+    // Yalniz basarili bakis gunu harcar; kayitli sonuc acilista geri gelir; tepsi haberi her surum icin bir kez
+    static void UpdateSpendsAndRestores()
+    {
+        string page = "https://github.com/Antagonist1/pcCeiling/releases/tag/v1.0.0";
+        Is("guncelleme: basarili bakis gunu harcar", "True,True,True", Updates.Spends(UpdateState.Current) + "," + Updates.Spends(UpdateState.Newer) + "," + Updates.Spends(UpdateState.NoRelease));
+        Is("guncelleme: basarisiz bakis gunu harcamaz", "False,False", Updates.Spends(UpdateState.Failed) + "," + Updates.Spends(UpdateState.NotChecked));
+        Is("guncelleme: kayitli yeni surum, kurulu eskiyse yine yeni (adres korunur)", "Newer 1.0.0 " + page, Restored("Newer", "1.0.0", page, "0.12.0.5"));
+        Is("guncelleme: kayitli yeni surum kuruluya esit ya da eskiyse guncel", "Current  ,Current  ", Restored("Newer", "1.0.0", page, "1.0.0.100") + "," + Restored("Newer", "1.0.0", page, "1.2.0"));
+        Is("guncelleme: kayitli guncel ve yayin-yok geri gelir", "Current  ,NoRelease  ", Restored("Current", "", "", "1.0.0") + "," + Restored("NoRelease", "", "", "1.0.0"));
+        Is("guncelleme: bos, bilinmeyen ve basarisiz kayit bakilmamis sayilir", "NotChecked  ,NotChecked  ,NotChecked  ", Restored("", "", "", "1.0.0") + "," + Restored("Failed", "", "", "1.0.0") + "," + Restored("xyz", "", "", "1.0.0"));
+        Is("guncelleme: kayitli adres GitHub disiysa yeni surum dusar", "NotChecked  ", Restored("Newer", "9.0.0", "file:///c:/x.exe", "1.0.0"));
+        Is("guncelleme: kayitli yeni surumun surumu bossa dusar", "NotChecked  ", Restored("Newer", "", page, "1.0.0"));
+        // sonucu ayara yazma ve geri okuma (program kapanip acilinca)
+        Settings s = new Settings();
+        DateTime at = new DateTime(2026, 12, 15, 18, 30, 0), back;
+        Is("guncelleme: basarisiz sonuc ayara yazilmaz, gun harcanmaz", "False//", Updates.Remember(s, new UpdateResult { State = UpdateState.Failed }, at) + "/" + s.UpdateLast + "/" + s.UpdateState);
+        Is("guncelleme: guncel sonuc gunu harcar ve yazilir", "True/2026-12-15/Current/2026-12-15 18:30", Updates.Remember(s, new UpdateResult { State = UpdateState.Current }, at) + "/" + s.UpdateLast + "/" + s.UpdateState + "/" + s.UpdateAt);
+        Is("guncelleme: basarisiz bakis eski kaydi bozmaz", "False/Current", Updates.Remember(s, new UpdateResult { State = UpdateState.Failed }, at.AddHours(2)) + "/" + s.UpdateState);
+        UpdateResult got = Updates.Recall(Settings.Parse(s.ToLines()), "1.0.0.5", out back);
+        Is("guncelleme: guncel sonuc ve saati dosyadan geri gelir", "Current  /2026-12-15 18:30", Found(got) + "/" + back.ToString("yyyy-MM-dd HH:mm"));
+        Updates.Remember(s, new UpdateResult { State = UpdateState.Newer, Version = "1.0.1", Url = page }, at);
+        Is("guncelleme: yeni surum sonucu dosyadan geri gelir", "Newer 1.0.1 " + page, Found(Updates.Recall(Settings.Parse(s.ToLines()), "1.0.0.5", out back)));
+        Is("guncelleme: saati olmayan kayit bakilmamis sayilir", "NotChecked  ", Found(Updates.Recall(new Settings { UpdateState = "Current" }, "1.0.0", out back)));
+        UpdateResult newer = new UpdateResult { State = UpdateState.Newer, Version = "1.0.1", Url = page };
+        Is("guncelleme: yeni surum bildirilmediyse haber verilir", "True", "" + Updates.ShouldNotify(newer, ""));
+        Is("guncelleme: ayni surum ikinci kez haber vermez", "False", "" + Updates.ShouldNotify(newer, "1.0.1"));
+        Is("guncelleme: baska surum yine haber verir", "True", "" + Updates.ShouldNotify(newer, "1.0.0"));
+        Is("guncelleme: yeni olmayan sonuc haber vermez", "False,False", Updates.ShouldNotify(new UpdateResult { State = UpdateState.Current }, "") + "," + Updates.ShouldNotify(new UpdateResult { State = UpdateState.Failed }, ""));
     }
 
     static string Names(Settings s)
@@ -1631,6 +1668,20 @@ static class Tests
         s.UpdateLast = "2026-12-04";
         Is("yeni anahtarlar kaydet-oku sonrasi ayni", "True/95/70/Sessiz/2/False/2026-12-04",
             NewKeys(Settings.Parse(s.ToLines())));
+    }
+
+    static void UpdateResultRoundTrip()
+    {
+        Settings s = new Settings();
+        Is("guncelleme sonucu eski dosyada bos", "////", s.UpdateState + "/" + s.UpdateVersion + "/" + s.UpdateUrl + "/" + s.UpdateAt + "/" + s.UpdateNotified);
+        s.UpdateState = "Newer";
+        s.UpdateVersion = "1.0.1";
+        s.UpdateUrl = "https://github.com/Antagonist1/pcCeiling/releases/tag/v1.0.1";
+        s.UpdateAt = "2026-12-15 18:30";
+        s.UpdateNotified = "1.0.1";
+        Settings r = Settings.Parse(s.ToLines());
+        Is("guncelleme sonucu kaydet-oku sonrasi ayni", "Newer/1.0.1/https://github.com/Antagonist1/pcCeiling/releases/tag/v1.0.1/2026-12-15 18:30/1.0.1",
+            r.UpdateState + "/" + r.UpdateVersion + "/" + r.UpdateUrl + "/" + r.UpdateAt + "/" + r.UpdateNotified);
     }
 
     static string RamKeys(Settings s)

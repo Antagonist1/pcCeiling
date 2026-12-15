@@ -950,6 +950,45 @@ static class UiDrive
         Expect("guncelleme satiri (yeni surum) sigar", SettingsProblems().Length == 0, SettingsProblems());
         Click(download, 20, download.Height / 2);
         Expect("guncelleme: Indir yayin sayfasini acar", opened == "https://github.com/x/releases/tag/v0.13.0", opened);
+        // Basarisiz bakis gunu harcamaz; saatlik zamanlayici yeniden dener
+        fakeUpdate = new UpdateResult { State = UpdateState.Failed };
+        cfg.UpdateLast = ""; cfg.UpdateState = "";
+        int tries = fetched;
+        Call("CheckUpdateIfDue");
+        Wait(600);
+        Call("CheckUpdateIfDue");
+        Wait(600);
+        Expect("guncelleme: basarisiz bakis gunu harcamaz, yeniden denenir", fetched >= tries + 2 && cfg.UpdateLast == "" && cfg.UpdateState == "" && badge.Text == "bakılamadı",
+            (fetched - tries) + " [" + cfg.UpdateLast + "] [" + cfg.UpdateState + "] " + badge.Text);
+        // Basarili sonuc gunu harcar ve dosyaya yazilir; program yeniden acilinca (dosyadan) ayni sonuc gorunur
+        fakeUpdate = new UpdateResult { State = UpdateState.Current };
+        Call("CheckUpdateIfDue");
+        Wait(600);
+        Expect("guncelleme: guncel sonuc gunu harcar ve dosyaya yazilir", cfg.UpdateLast == Updates.Day(DateTime.Today) && cfg.UpdateState == "Current" && badge.Text == "güncel" &&
+            File.ReadAllText(Settings.FilePathPublic).Contains("UpdateState=Current"), cfg.UpdateLast + " " + cfg.UpdateState + " " + badge.Text);
+        tries = fetched;
+        SetF("update", new UpdateResult());
+        Call("RestoreUpdate");
+        Call("ShowUpdate");
+        Expect("guncelleme: yeniden acinca 'guncel' rozeti ve son bakis saati dosyadan gelir", badge.Text == "güncel" && badge.Kind == BadgeKind.Ok && note.Text.StartsWith("Son bakış bugün "),
+            badge.Text + " / " + note.Text);
+        Call("CheckUpdateIfDue");
+        Wait(400);
+        Expect("guncelleme: yeniden acinca ayni gun bir daha bakmaz", fetched == tries, "" + (fetched - tries));
+        // Kayitli yeni surum acilista gorunur ve tepside bir kez haber verilir
+        cfg.UpdateState = "Newer"; cfg.UpdateVersion = "9.0.0"; cfg.UpdateUrl = "https://github.com/x/releases/tag/v9.0.0"; cfg.UpdateAt = "2026-12-15 10:00"; cfg.UpdateNotified = "";
+        SetF("lastNotice", "");
+        SetF("update", new UpdateResult());
+        Call("RestoreUpdate");
+        Call("ShowUpdate");
+        Call("NotifyUpdateIfNew");
+        Expect("guncelleme: kayitli yeni surum acilista '9.0.0 cikti' ve Indir gosterir, bir kez haber verir", badge.Text == "9.0.0 çıktı" && download.Visible &&
+            F<string>("lastNotice").StartsWith("pcCeiling 9.0.0 çıktı") && cfg.UpdateNotified == "9.0.0", badge.Text + " " + download.Visible + " / " + F<string>("lastNotice") + " / " + cfg.UpdateNotified);
+        Expect("guncelleme satiri (kayitli yeni surum) sigar", SettingsProblems().Length == 0, SettingsProblems());
+        SetF("lastNotice", "");
+        Call("NotifyUpdateIfNew");
+        Expect("guncelleme: ayni surum ikinci kez haber vermez", F<string>("lastNotice") == "", F<string>("lastNotice"));
+        fakeUpdate = new UpdateResult { State = UpdateState.NoRelease };
         Click(toggle, toggle.Width / 2, toggle.Height / 2);
         Expect("guncelleme: kapatinca rozet ve Indir kalkar", !cfg.UpdateCheck && !badge.Visible && !download.Visible && note.Text.StartsWith("Kapalı."),
             cfg.UpdateCheck + " " + badge.Visible + " " + note.Text);

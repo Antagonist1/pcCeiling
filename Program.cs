@@ -798,7 +798,9 @@ class Settings
     public List<string> RamExclude = new List<string>();   // bosaltilmayacak program adlari
     public int Refresh;           // yenileme hizi: 0, 1, 2 -> 1, 2, 5 sn
     public bool UpdateCheck = true;   // guncellemeleri denetle
-    public string UpdateLast = "";    // son denetim gunu (yyyy-MM-dd)
+    public string UpdateLast = "";    // son BASARILI denetim gunu (yyyy-MM-dd)
+    public string UpdateState = "", UpdateVersion = "", UpdateUrl = "", UpdateAt = "";   // son basarili sonuc ve saati (yyyy-MM-dd HH:mm); acilista geri gelir
+    public string UpdateNotified = "";   // tepsi haberi en son bu surum icin verildi
     public string NotesSeen = "";     // surum notlari penceresi en son bu surumde acildi ("" = hic / eski dosya)
     public string NotesAnnounced = "";   // "guncellendi" bildirimi bu surum icin gosterildi
 
@@ -863,6 +865,11 @@ class Settings
             else if (key == "Refresh") s.Refresh = Math.Max(0, Math.Min(2, ToInt(val, 0)));
             else if (key == "UpdateCheck") s.UpdateCheck = val != "0";
             else if (key == "UpdateLast") s.UpdateLast = val;
+            else if (key == "UpdateState") s.UpdateState = val;
+            else if (key == "UpdateVersion") s.UpdateVersion = val;
+            else if (key == "UpdateUrl") s.UpdateUrl = val;
+            else if (key == "UpdateAt") s.UpdateAt = val;
+            else if (key == "UpdateNotified") s.UpdateNotified = val;
             else if (key == "NotesSeen") s.NotesSeen = val;
             else if (key == "NotesAnnounced") s.NotesAnnounced = val;
             else if (key == "Profile")
@@ -946,6 +953,11 @@ class Settings
         lines.Add("Refresh=" + Refresh);
         lines.Add("UpdateCheck=" + (UpdateCheck ? "1" : "0"));
         lines.Add("UpdateLast=" + UpdateLast);
+        lines.Add("UpdateState=" + UpdateState);
+        lines.Add("UpdateVersion=" + UpdateVersion);
+        lines.Add("UpdateUrl=" + UpdateUrl);
+        lines.Add("UpdateAt=" + UpdateAt);
+        lines.Add("UpdateNotified=" + UpdateNotified);
         lines.Add("NotesSeen=" + NotesSeen);
         lines.Add("NotesAnnounced=" + NotesAnnounced);
         foreach (Profile p in Custom)
@@ -2560,7 +2572,7 @@ class MainForm : Form
         // Acilistan 30 sn sonra, sonra saatte bir "bugun bakildi mi" (program gunlerce acik kalabilir)
         updateTimer = new System.Windows.Forms.Timer();
         updateTimer.Interval = 30000;
-        updateTimer.Tick += delegate { updateTimer.Interval = 3600000; CheckUpdateIfDue(); };
+        updateTimer.Tick += delegate { updateTimer.Interval = 3600000; NotifyUpdateIfNew(); CheckUpdateIfDue(); };
         updateTimer.Start();
 
         // Guncellemeden sonraki ilk acilista tek bir "guncellendi" haberi (pencere kendiliginden acilmaz)
@@ -3182,6 +3194,7 @@ class MainForm : Form
         btnDownload.Size = new Size(70, 22);
         btnDownload.Click += delegate { OpenRelease(); };
         about.Controls.Add(btnDownload);
+        RestoreUpdate();
         ShowUpdate();
         Signature signature = new Signature();
         signature.SetBounds(16, 40 + 2 * RowHeight + 8, about.Width - 32, 48);
@@ -3794,34 +3807,50 @@ class MainForm : Form
 
     // ---- guncelleme denetimi --------------------------------------------------
 
-    UpdateResult update = new UpdateResult();   // bu oturumdaki son sonuc
+    UpdateResult update = new UpdateResult();   // son sonuc (acilista ayar dosyasindan, sonra yeni bakistan)
     DateTime updateAt;
-    string updateNotified;                      // ayni oturumda ayni surum bir kez bildirilir
+    bool updateBusy;                            // bir bakis suruyor: saatlik zamanlayici ve anahtar ust uste bakmasin
     System.Windows.Forms.Timer updateTimer;
 
-    // Gunde en cok bir kez, arka planda
+    // Gunde en cok bir basarili bakis, arka planda. Gun yalniz sonuc gelince harcanir (OnUpdate); basarisiz bakis saatlik yeniden denenir.
+    // Kayitli sonuc yoksa (eski dosya) gun harcanmis olsa da bakilir.
     void CheckUpdateIfDue()
     {
-        if (!settings.UpdateCheck || !Updates.Due(settings.UpdateLast, DateTime.Today)) return;
-        settings.UpdateLast = Updates.Day(DateTime.Today);
-        settings.Save();
+        if (!settings.UpdateCheck || updateBusy) return;
+        if (!Updates.Due(settings.UpdateLast, DateTime.Today) && update.State != UpdateState.NotChecked) return;
+        updateBusy = true;
         System.Threading.ThreadPool.QueueUserWorkItem(delegate
         {
             UpdateResult r = Updates.Fetcher();
-            try { BeginInvoke((MethodInvoker)delegate { OnUpdate(r, DateTime.Now); }); }
+            try { BeginInvoke((MethodInvoker)delegate { updateBusy = false; OnUpdate(r, DateTime.Now); }); }
             catch (InvalidOperationException) { }   // pencere kapanmis
         });
     }
 
+    // Yeni sonuc: basarili ise gunu harcar ve ayara yazar (program kapanip acilinca da gorunur); basarisiz sonuc kaydi bozmaz
     void OnUpdate(UpdateResult r, DateTime at)
     {
         if (!settings.UpdateCheck) return;
         update = r;
         updateAt = at;
+        if (Updates.Remember(settings, r, at)) settings.Save();
         ShowUpdate();
-        if (r.State != UpdateState.Newer || updateNotified == r.Version) return;
-        updateNotified = r.Version;
-        Notify(AppInfo.Name + " " + r.Version + Lang.T(" çıktı", " is out"), Lang.T("Neler değiştiğini görmek ve indirmek için tıkla.", "Click to see what changed and download."), r.Url);
+        NotifyUpdateIfNew();
+    }
+
+    // Ayar dosyasindaki son sonucu geri getirir (Ayarlar sayfasi kurulurken)
+    void RestoreUpdate()
+    {
+        update = Updates.Recall(settings, Application.ProductVersion, out updateAt);
+    }
+
+    // Yeni surum icin tepsi haberi, her surum icin bir kez (ayara yazilir)
+    void NotifyUpdateIfNew()
+    {
+        if (!settings.UpdateCheck || !Updates.ShouldNotify(update, settings.UpdateNotified)) return;
+        settings.UpdateNotified = update.Version;
+        settings.Save();
+        Notify(AppInfo.Name + " " + update.Version + Lang.T(" çıktı", " is out"), Lang.T("Neler değiştiğini görmek ve indirmek için tıkla.", "Click to see what changed and download."), update.Url);
     }
 
     void OnUpdateToggled()
@@ -3863,7 +3892,6 @@ class MainForm : Form
                 break;
             default:
                 text = !settings.UpdateCheck ? Lang.T("Kapalı. Sürüm notlarından elle bakabilirsin.", "Off. You can check by hand in the release notes.")
-                     : settings.UpdateLast == Updates.Day(DateTime.Today) ? Lang.T("Bugün bakıldı; yarın yeniden.", "Checked today; again tomorrow.")
                      : Lang.T("Yeni sürüm çıkınca haber verir.", "Tells you when a new version is out.");
                 break;
         }

@@ -58,6 +58,51 @@ static class Updates
         return n;
     }
 
+    // Yalniz basarili bakis gunu harcar; basarisiz olani saatlik zamanlayici yeniden dener
+    public static bool Spends(UpdateState state)
+    {
+        return state == UpdateState.Current || state == UpdateState.Newer || state == UpdateState.NoRelease;
+    }
+
+    // Ayar dosyasindaki son sonuc (UpdateState/UpdateVersion/UpdateUrl) acilista geri gelir. Kayitli yeni surum, kurulu surum ona esit
+    // ya da yeniyse (arada kurulduysa) guncel sayilir. Bos, bilinmeyen, basarisiz ya da GitHub disi adresli kayit bakilmamis sayilir.
+    public static UpdateResult Restore(string state, string version, string url, string current)
+    {
+        if (state == "Current") return Of(UpdateState.Current);
+        if (state == "NoRelease") return Of(UpdateState.NoRelease);
+        if (state != "Newer" || string.IsNullOrEmpty(version) || url == null || !url.StartsWith(Site, StringComparison.Ordinal))
+            return Of(UpdateState.NotChecked);
+        if (!IsNewer(version, current)) return Of(UpdateState.Current);
+        return new UpdateResult { State = UpdateState.Newer, Version = version.TrimStart('v', 'V'), Url = url };
+    }
+
+    public const string AtFormat = "yyyy-MM-dd HH:mm";
+
+    // Basarili sonucu ayara yazar (gunu harcar, program kapanip acilinca da gorunur); basarisiz sonuc hicbir seye dokunmaz. Doner: yazildi mi.
+    public static bool Remember(Settings s, UpdateResult r, DateTime at)
+    {
+        if (!Spends(r.State)) return false;
+        s.UpdateLast = Day(at);
+        s.UpdateState = r.State.ToString();
+        s.UpdateVersion = r.Version;
+        s.UpdateUrl = r.Url;
+        s.UpdateAt = at.ToString(AtFormat, CultureInfo.InvariantCulture);
+        return true;
+    }
+
+    // Ayardaki son sonuc ve saati; saat okunamiyorsa (eski dosya) bakilmamis sayilir
+    public static UpdateResult Recall(Settings s, string current, out DateTime at)
+    {
+        if (!DateTime.TryParseExact(s.UpdateAt, AtFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out at)) return Of(UpdateState.NotChecked);
+        return Restore(s.UpdateState, s.UpdateVersion, s.UpdateUrl, current);
+    }
+
+    // Tepsi haberi her surum icin bir kez (notified: en son haber verilen surum)
+    public static bool ShouldNotify(UpdateResult r, string notified)
+    {
+        return r.State == UpdateState.Newer && r.Version != notified;
+    }
+
     public static string Day(DateTime day) { return day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture); }
 
     // Gunde en cok bir kez
