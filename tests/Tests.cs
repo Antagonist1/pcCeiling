@@ -1805,12 +1805,15 @@ static class Tests
 
     static void ModeForScreens()
     {
+        // Duzen yalniz genislige gore: boy sigmazsa Wide kaydirilir (kaydirma cubugu payi dahil), Tall'a dusmez
         Size frame = new Size(16, 109);
+        int sb = SystemInformation.VerticalScrollBarWidth;
         List<string> got = new List<string>();
         foreach (int[] a in new int[][] { new int[] { 1920, 1040 }, new int[] { 1080, 1872 }, new int[] { 1366, 728 },
-                                          new int[] { 1150, 809 }, new int[] { 1149, 900 }, new int[] { 1150, 808 } })
+                                          new int[] { 1366, 768 }, new int[] { 1150, 809 }, new int[] { 1149, 900 },
+                                          new int[] { 1150, 808 }, new int[] { 1150 + sb, 808 }, new int[] { 1149 + sb, 808 } })
             got.Add("" + PageGrid.ModeFor(new Rectangle(0, 0, a[0], a[1]), frame));
-        Is("duzen ekrana gore", "Wide Tall Tall Wide Tall Tall", string.Join(" ", got.ToArray()));
+        Is("duzen ekrana gore", "Wide Tall Wide Wide Wide Tall Tall Wide Tall", string.Join(" ", got.ToArray()));
     }
 
     static void GridArrangeHidesEmpty()

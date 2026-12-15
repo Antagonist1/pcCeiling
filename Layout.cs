@@ -22,12 +22,14 @@ static class PageGrid
         return m == LayoutMode.Wide ? new Size(1134, 700) : new Size(760, 1340);
     }
 
-    // Wide, ancak pencere (cerceve dahil) calisma alanina hem enine hem boyuna sigarsa
+    // Yalniz genislige gore: Wide pencere (cerceve dahil) calisma alanina enine sigiyorsa Wide.
+    // Boy sigmazsa sayfa kaydirilir (LayoutPages) ve kaydirma cubugu payi da enine eklenir.
+    // Tall yalniz dar/dikey ekranda: kisa ama genis ekranda uzun duzene dusmek ekrani bos birakir.
     public static LayoutMode ModeFor(Rectangle workArea, Size frame)
     {
         Size w = SizeFor(LayoutMode.Wide);
-        return w.Width + frame.Width <= workArea.Width && w.Height + frame.Height <= workArea.Height
-            ? LayoutMode.Wide : LayoutMode.Tall;
+        int bar = w.Height + frame.Height <= workArea.Height ? 0 : SystemInformation.VerticalScrollBarWidth;
+        return w.Width + frame.Width + bar <= workArea.Width ? LayoutMode.Wide : LayoutMode.Tall;
     }
 
     // Kart sirasi: Limit [cpu, gpu, profiles, now]; Monitor [strip, cpu, gpu, fps, disk, net, top];
