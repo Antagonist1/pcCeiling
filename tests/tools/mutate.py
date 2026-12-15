@@ -260,6 +260,7 @@ M = [
  ('ThemedControls.cs', 'val.ToString("F" + decimals, Lang.Culture)', 'val.ToString("F" + decimals, CultureInfo.InvariantCulture)', 'ondalikli sayi kutusu: yazi virgullu'),
  ('RamGuard.cs', 'targetGb - startGb >= 0.5m', 'targetGb - startGb >= 0.4m', 'hedef baslangictan en az 0,5 GB'),
  ('RamGuard.cs', 'return (int)Math.Round(gb * 1024m);', 'return (int)Math.Round(gb * 1000m);', 'GB -> MB'),
+ ('ThemedControls.cs', 'return dropped ? openIndex : selectedIndex;', 'return selectedIndex;', 'acilir liste: acikken fare'),
  ('RamGuard.cs', 'return Math.Round(mb / 1024m, 1);', 'return Math.Round(mb / 1000m, 1);', 'MB -> GB'),
 ]
 

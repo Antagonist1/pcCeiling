@@ -144,6 +144,7 @@ static class Tests
         SegmentedSelectsWithArrowsAndClick();
         SegmentedTextFits();
         GraphLegendFits();
+        ComboHoverKeepsChosenRow();
         GraphScale();
         GraphGridThinsWhenShort();
         GraphFixedScaleKeepsValuesAbove100();
@@ -2314,6 +2315,14 @@ static class Tests
     }
 
     // ---- iki parcali secici ----
+
+    // Acilir listede fare gezince SelectedIndex kayar; kalin/mavi "secili" satir acilistaki secimde kalmali, yoksa gezilen her satir izli kalir
+    static void ComboHoverKeepsChosenRow()
+    {
+        Check("acilir liste: acikken fare 3. satira gelse de secili satir acilistaki", ThemedCombo.ChosenRow(true, 1, 3) == 1, "gezilen satir secili sayildi");
+        Check("acilir liste: acilista secim yoksa hicbir satir secili degil", ThemedCombo.ChosenRow(true, -1, 4) == -1, "gezilen satir secili sayildi");
+        Check("acilir liste: kapaliyken secili satir SelectedIndex", ThemedCombo.ChosenRow(false, 1, 3) == 3, "kapali kutu yanlis satir");
+    }
 
     // Frekans grafiginin basligi ile lejanti yan yana sigar; dar panelde sigmaz (Ingilizce sozler Turkceden uzun)
     static void GraphLegendFits()

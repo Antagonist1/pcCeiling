@@ -137,6 +137,7 @@ static class TwoLineRow
 class ThemedCombo : ComboBox
 {
     bool hot;
+    int openIndex = -1;   // liste acilirken secili olan satir; acikken fare gezince SelectedIndex satirlarla birlikte kayar
     Func<object, string> subText;
     public bool InlineSub;   // kapali kutuda alt satir adin saginda soluk yazilir
     // Varsa alt satirin basinda dikkat renginde yazilir ("degisti"); null ya da "" = yok
@@ -248,6 +249,7 @@ class ThemedCombo : ComboBox
     // Iki satirli liste en uzun satir sigacak kadar kutudan genis, satirlarin hepsi gorunecek kadar yuksek acilir
     protected override void OnDropDown(EventArgs e)
     {
+        openIndex = SelectedIndex;
         if (subText != null)
         {
             // olcumde EndEllipsis yok: sinirsiz boyda yalniz "..." eni doner
@@ -270,10 +272,16 @@ class ThemedCombo : ComboBox
         base.OnDropDown(e);
     }
 
+    // Kalin ve mavi "secili" satir: liste acikken fare gezdikce SelectedIndex kayar, o yuzden acilis anindaki secim sayilir
+    internal static int ChosenRow(bool dropped, int openIndex, int selectedIndex)
+    {
+        return dropped ? openIndex : selectedIndex;
+    }
+
     protected override void OnDrawItem(DrawItemEventArgs e)
     {
         if (e.Index < 0) return;
-        bool chosen = e.Index == SelectedIndex;
+        bool chosen = e.Index == ChosenRow(DroppedDown, openIndex, SelectedIndex);
         bool over = (e.State & DrawItemState.Selected) != 0 && (e.State & DrawItemState.ComboBoxEdit) == 0;
         using (SolidBrush back = new SolidBrush(Theme.Card)) e.Graphics.FillRectangle(back, e.Bounds);
         e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
