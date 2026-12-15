@@ -4,6 +4,17 @@ English notes for the Release notes window (embedded in the exe, Settings › Ab
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-15
+While you play, the program can now free memory by itself when free RAM runs low. News of a new version now arrives reliably.
+
+### Added
+- RAM guard: turn it on in Settings and, when free RAM drops below your limit, memory is freed starting from the programs that hold the most; the window in front and the programs on your list are left alone, and "Trim now" frees it by hand
+
+### Fixed
+- update news: when a new version is out it now shows correctly in Settings and in the tray; the last check's result stays after the program closes
+- small screens: on short screens such as 1366×768 the window keeps the wide layout and scrolls what does not fit
+- looks: rows you pass over with the mouse in a drop-down list no longer stay highlighted, and the FPS card's text no longer breaks
+
 ## [1.0.0] - 2026-12-04
 Your CPU and GPU are now set together in one profile; the program speaks English too and comes with a setup file. The system monitor was renewed, and new protections for overheating and sleep arrived.
 

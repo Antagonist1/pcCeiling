@@ -4,6 +4,17 @@ Notlar bu dosyadan okunur (exe'ye gömülü, Ayarlar › Hakkında › Sürüm n
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-15
+Oyun oynarken boş RAM azalınca program artık belleği kendisi boşaltabiliyor. Yeni sürüm haberi de artık doğru geliyor.
+
+### Added
+- RAM bekçisi: Ayarlar'da açınca, boş RAM belirlediğin sınırın altına inince en çok bellek tutan programlardan başlayarak bellek boşaltılıyor; öndeki pencereye ve listene eklediğin programlara dokunulmuyor, istersen "Şimdi boşalt" ile elle de boşaltabiliyorsun
+
+### Fixed
+- güncelleme haberi: yeni sürüm çıkınca Ayarlar'da ve tepside artık doğru görünüyor; son bakışın sonucu program kapanınca da kalıyor
+- küçük ekran: 1366×768 gibi kısa ekranlarda pencere geniş düzende kalıyor, sığmayan kısım kaydırılıyor
+- görünüm: açılır listede fareyle geçtiğin satırlar seçili gibi iz bırakmıyor, FPS kartındaki yazı kırılmıyor
+
 ## [1.0.0] - 2026-12-04
 İşlemci ve ekran kartı artık tek profilde birlikte ayarlanıyor; program İngilizce de kullanılabiliyor ve kurulum dosyasıyla geliyor. Sistem izleyici yenilendi, aşırı ısınma ve uyku için yeni korumalar geldi.
 
