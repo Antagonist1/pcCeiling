@@ -394,15 +394,17 @@ static class UiDrive
     // Goruntu yalniz -goruntu argumaniyla alinir: sonuc drive.txt'te, goruntu ancak bir sey bozukken gerekir
     static bool goruntu;
 
-    static void Shot(string name)
+    static void Shot(string name) { ShotOf(f, name); }
+
+    static void ShotOf(Form form, string name)
     {
         if (!goruntu) return;
-        using (Bitmap b = new Bitmap(f.Width, f.Height))
+        using (Bitmap b = new Bitmap(form.Width, form.Height))
         {
             using (Graphics g = Graphics.FromImage(b))
             {
                 IntPtr dc = g.GetHdc();
-                PrintWindow(f.Handle, dc, 2);
+                PrintWindow(form.Handle, dc, 2);
                 g.ReleaseHdc(dc);
             }
             b.Save(Path.Combine(outDir, name));
@@ -552,6 +554,8 @@ static class UiDrive
 
         HeatActions(cfg, heat, target);
 
+        RamActions(cfg);
+
         UpdateRow(cfg);
         ImportExport(cfg);
 
@@ -607,6 +611,205 @@ static class UiDrive
         Click(heat, heat.Width / 2, heat.Height / 2);
         typeof(MainForm).GetMethod("ApplyProfile", P).Invoke(f, new object[] { NamedProfile(profile) });
         Wait(300);
+    }
+
+    // ---- RAM bekcisi (plan Gorev 7): kart, "Ayarla" penceresi, bosaltma ----
+    // Bellek ve pencereli program listesi SAHTE; gercek surece dokunulmaz.
+
+    class DriveMem : IMemory
+    {
+        public double Avail = 6000;
+        public List<ProcInfo> Procs = new List<ProcInfo>();
+        public List<int> Trimmed = new List<int>();
+        public double AvailMb() { return Avail; }
+        public List<ProcInfo> Processes() { return Procs; }
+        public int ForegroundPid() { return -1; }
+        public void Settle() { }
+        public bool Trim(int pid)
+        {
+            Trimmed.Add(pid);
+            foreach (ProcInfo p in Procs) if (p.Pid == pid) Avail += p.WorkingSet / 1048576.0;
+            return true;
+        }
+    }
+
+    static ProcInfo DrivePi(int pid, string name, long mb) { return new ProcInfo { Pid = pid, Name = name, WorkingSet = mb * 1048576 }; }
+
+    static Control Named(Control root, string name)
+    {
+        foreach (Control c in All(root)) if (c.Name == name) return c;
+        return null;
+    }
+
+    // Adli pencere acilinca (nested modal dongude) adimlari calistirir; adimlar pencereyi kapatir. Doner: adimlarin notu.
+    static string InDialog(string formName, Func<Form, string> steps, Action open)
+    {
+        string result = "(pencere acilmadi)";
+        Timer t = new Timer();
+        t.Interval = 500;
+        t.Tick += delegate
+        {
+            foreach (Form d in Application.OpenForms)
+            {
+                if (d.Name != formName) continue;
+                t.Stop();
+                try { result = steps(d); }
+                catch (Exception ex) { result = "ISTISNA " + ex.Message; if (!d.IsDisposed) d.Close(); }
+                return;
+            }
+        };
+        t.Start();
+        open();
+        Wait(300);
+        t.Stop();
+        return result;
+    }
+
+    static void RamActions(Settings cfg)
+    {
+        System.Windows.Forms.Timer main = F<System.Windows.Forms.Timer>("timer");
+        main.Stop();   // sayac yalniz bu denemenin cagrilariyla ilerler
+        object realMemory = typeof(MainForm).GetField("Memory", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(f);
+        object realApps = typeof(MainForm).GetField("RunningApps", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(f);
+        DriveMem mem = new DriveMem();
+        mem.Procs.Add(DrivePi(11, "aaa.exe", 900));
+        mem.Procs.Add(DrivePi(12, "p1.exe", 600));
+        mem.Procs.Add(DrivePi(13, "p2.exe", 500));
+        mem.Procs.Add(DrivePi(14, "p3.exe", 300));
+        SetF("Memory", mem);
+        SetF("RunningApps", (Func<List<string>>)delegate { return new List<string> { "aaa.exe", "bbb.exe" }; });
+        try
+        {
+            ToggleSwitch tg = F<ToggleSwitch>("tgRam");
+            Card card = F<Card>("ramCard");
+            Label head = F<Label>("lblRamHead"), note = F<Label>("lblRamNote"), sum = F<Label>("lblRamSummary");
+            Button set = F<Button>("btnRamSet"), now = F<Button>("btnRamNow");
+
+            Expect("RAM bekcisi: kart gorunur, kapali baslar, iki satir kesilmeden sigar",
+                card.Visible && !cfg.RamGuard && !tg.Checked && SettingsProblems().Length == 0, card.Visible + " " + cfg.RamGuard + " " + SettingsProblems());
+            Expect("RAM bekcisi: ilk hal yazilari", sum.Text == "2,5 GB altında, 3,0 GB'a kadar ·" && head.Text == "Henüz boşaltmadı" &&
+                note.Text == "Boş RAM 2,5 GB'ın altına inmedi." && !F<Badge>("ramBadge").Visible, sum.Text + " | " + head.Text + " | " + note.Text);
+            Expect("RAM bekcisi: Ayarla baglantisi ozetin hemen sagindan baslar, ayni hizada",
+                set.Left == sum.Right && Math.Abs((set.Top + set.Height / 2) - (sum.Top + sum.Height / 2)) <= 2, set.Bounds + " / " + sum.Bounds);
+            Click(tg, tg.Width / 2, tg.Height / 2);
+            Expect("RAM bekcisi: anahtar acar ve dosyaya yazar", cfg.RamGuard && File.ReadAllText(Settings.FilePathPublic).Contains("RamGuard=1"), cfg.RamGuard + "");
+
+            // Pencere 1: sayilar, uyari, liste; Vazgec hicbir seyi degistirmez
+            string cancelLog = InDialog("ramForm", delegate(Form d)
+            {
+                ThemedNumber ns = (ThemedNumber)Named(d, "numRamStart"), nt = (ThemedNumber)Named(d, "numRamTarget");
+                Button ok = (Button)Named(d, "btnRamOk"), cancel = (Button)Named(d, "btnRamCancel"), add = (Button)Named(d, "btnRamAdd");
+                ComboBox pick = (ComboBox)Named(d, "cmbRamPick");
+                Control err = Named(d, "lblRamErr"), list = Named(d, "ramList");
+                string log = "";
+                if (!(ns.EditText == "2,5" && nt.EditText == "3,0" && ok.Enabled && !err.Visible)) log += " acilis:" + ns.EditText + "/" + nt.EditText;
+                Click(ns, ns.Width - 8, 5);
+                if (ns.EditText != "2,6") log += " ust ok:" + ns.EditText;
+                Click(ns, ns.Width - 8, ns.Height - 5);
+                if (ns.EditText != "2,5") log += " alt ok:" + ns.EditText;
+                nt.Value = 2.9m;
+                Wait(100);
+                if (ok.Enabled || !err.Visible) log += " uyari yok:" + ok.Enabled + err.Visible;
+                if (err.Text != "Hedef, başlangıçtan en az 0,5 GB yüksek olmalı.") log += " uyari yazisi:" + err.Text;
+                Click(nt, nt.Width - 8, 5); Click(nt, nt.Width - 8, 5);
+                if (nt.EditText != "3,1" || !ok.Enabled || err.Visible) log += " uyari kalkmadi:" + nt.EditText + ok.Enabled + err.Visible;
+                if (pick.Items.Count != 2) log += " secenek:" + pick.Items.Count;
+                pick.SelectedIndex = 0;
+                Click(add, add.Width / 2, add.Height / 2);
+                Control del = Named(d, "ramDel_aaa.exe");
+                if (del == null || pick.Items.Count != 1 || !HasChildText(list, "aaa.exe")) log += " ekleme:" + (del == null) + pick.Items.Count;
+                if (del != null) Click(del, del.Width / 2, del.Height / 2);
+                if (Named(d, "ramDel_aaa.exe") != null || pick.Items.Count != 2 || !HasChildText(list, "Liste boş")) log += " silme";
+                pick.SelectedIndex = 0;
+                Click(add, add.Width / 2, add.Height / 2);
+                ShotOf(d, "ram-penceresi.png");
+                Click(cancel, cancel.Width / 2, cancel.Height / 2);
+                Wait(200);
+                return log + (d.DialogResult == DialogResult.Cancel ? "" : " Vazgec kapatmadi:" + d.DialogResult);
+            }, delegate { Click(set, 10, 10); });
+            Expect("RAM penceresi: sayi oklari 0,1 adim; hedef bastan 0,5 GB yuksek degilse uyari ve Kaydet kapali; secip Ekle, X ile cikar",
+                cancelLog.Length == 0, cancelLog);
+            Expect("RAM penceresi: Vazgec hicbir seyi degistirmez", cfg.RamStartMb == 2560 && cfg.RamTargetMb == 3072 && cfg.RamExclude.Count == 0,
+                cfg.RamStartMb + "/" + cfg.RamTargetMb + "/" + cfg.RamExclude.Count);
+
+            // Pencere 2: Kaydet
+            string saveLog = InDialog("ramForm", delegate(Form d)
+            {
+                ThemedNumber ns = (ThemedNumber)Named(d, "numRamStart"), nt = (ThemedNumber)Named(d, "numRamTarget");
+                Button ok = (Button)Named(d, "btnRamOk"), add = (Button)Named(d, "btnRamAdd");
+                ComboBox pick = (ComboBox)Named(d, "cmbRamPick");
+                Click(ns, ns.Width - 8, 5);   // 2,6; hedef 3,0 -> 0,4 fark
+                Wait(100);
+                string log = ok.Enabled ? " Kaydet acik kaldi" : "";
+                Click(nt, nt.Width - 8, 5);   // 3,1
+                pick.SelectedIndex = 0; Click(add, add.Width / 2, add.Height / 2);
+                pick.SelectedIndex = 0; Click(add, add.Width / 2, add.Height / 2);
+                Click(ok, ok.Width / 2, ok.Height / 2);
+                Wait(200);
+                return log + (d.DialogResult == DialogResult.OK ? "" : " Kaydet kapatmadi:" + d.DialogResult);
+            }, delegate { Click(set, 10, 10); });
+            Expect("RAM penceresi: Kaydet esikleri ve listeyi ayara ve dosyaya yazar", saveLog.Length == 0 && cfg.RamStartMb == 2662 && cfg.RamTargetMb == 3174 &&
+                string.Join("|", cfg.RamExclude.ToArray()) == "aaa.exe|bbb.exe" && File.ReadAllText(Settings.FilePathPublic).Contains("RamExclude=aaa.exe|bbb.exe"),
+                saveLog + " " + cfg.RamStartMb + "/" + cfg.RamTargetMb + "/" + string.Join("|", cfg.RamExclude.ToArray()));
+            Expect("RAM penceresi: kart yeni sayilari gosterir, hala sigar", sum.Text == "2,6 GB altında, 3,1 GB'a kadar ·" && SettingsProblems().Length == 0,
+                sum.Text + " " + SettingsProblems());
+
+            // Zamanlayici yolu (OnTick, 10 sn'de bir): bos RAM esigin altinda -> hedefe varana kadar, listedekine dokunmadan
+            mem.Avail = 2500;
+            SetF("seconds", 0);
+            for (int i = 0; i < 10; i++) typeof(MainForm).GetMethod("OnTick", P).Invoke(f, null);
+            Wait(600);
+            Expect("RAM bekcisi: zamanlayici esik altinda hedefe varana kadar bosaltir (listedeki ve gereksiz olana dokunmaz)",
+                string.Join(",", mem.Trimmed.ConvertAll<string>(delegate(int i) { return "" + i; }).ToArray()) == "12,13", string.Join(",", mem.Trimmed.ConvertAll<string>(delegate(int i) { return "" + i; }).ToArray()));
+            Expect("RAM bekcisi: kart sonucu yazar", head.Text.StartsWith("Son boşaltma ") && note.Text == "1,1 GB açıldı · 2 program · bugün 1 kez" && now.Enabled,
+                head.Text + " | " + note.Text + " | " + now.Enabled);
+            Expect("RAM bekcisi: sonuc satiri sigar", SettingsProblems().Length == 0, SettingsProblems());
+
+            // 60 sn dolmadan ikinci yok; dolunca var
+            mem.Avail = 2000;
+            int count = mem.Trimmed.Count;
+            Call("RamTick", DateTime.Now.AddSeconds(30));
+            Wait(300);
+            Expect("RAM bekcisi: 60 sn dolmadan ikinci bosaltma yok", mem.Trimmed.Count == count, mem.Trimmed.Count + " / " + count);
+            Call("RamTick", DateTime.Now.AddSeconds(61));
+            Wait(600);
+            Expect("RAM bekcisi: 60 sn dolunca yeniden bosaltir", mem.Trimmed.Count > count && note.Text.EndsWith("bugün 2 kez"), mem.Trimmed.Count + " " + note.Text);
+
+            // Elle: hedefe bakmadan listedekiler disindaki hepsi
+            mem.Avail = 6000;
+            mem.Trimmed.Clear();
+            Click(now, now.Width / 2, now.Height / 2);
+            Wait(700);
+            Expect("RAM bekcisi: Simdi bosalt hedefe bakmadan listedekiler disinda hepsini bosaltir",
+                string.Join(",", mem.Trimmed.ConvertAll<string>(delegate(int i) { return "" + i; }).ToArray()) == "12,13,14" && note.Text == "1,4 GB açıldı · 3 program · bugün 3 kez",
+                string.Join(",", mem.Trimmed.ConvertAll<string>(delegate(int i) { return "" + i; }).ToArray()) + " | " + note.Text);
+
+            // Bekci kapaliyken zamanlayici bosaltmaz
+            Click(tg, tg.Width / 2, tg.Height / 2);
+            mem.Avail = 1000;
+            mem.Trimmed.Clear();
+            Call("RamTick", DateTime.Now.AddSeconds(500));
+            Wait(300);
+            Expect("RAM bekcisi: kapaliyken zamanlayici bosaltmaz", !cfg.RamGuard && mem.Trimmed.Count == 0, cfg.RamGuard + " " + mem.Trimmed.Count);
+        }
+        finally
+        {
+            SetF("Memory", realMemory);
+            SetF("RunningApps", realApps);
+            cfg.RamGuard = false;
+            cfg.RamStartMb = 2560;
+            cfg.RamTargetMb = 3072;
+            cfg.RamExclude.Clear();
+            cfg.Save();
+            Call("UpdateRamCard");
+            main.Start();
+        }
+    }
+
+    static bool HasChildText(Control root, string text)
+    {
+        foreach (Control c in All(root)) if (c.Text == text) return true;
+        return false;
     }
 
     static Profile NamedProfile(string name)
@@ -834,9 +1037,12 @@ static class UiDrive
         }
         Expect("sekme gezinirken pencere boyu ve yeri degismez", moved.Length == 0, first + " ->" + moved);
         Size size = PageGrid.SizeFor(cols);
-        Expect("uc sayfa paneli ayni boyda", F<Panel>("limitPanel").Size == size && F<Panel>("monitorPage").Size == size &&
-            F<Panel>("settingsPage").Size == size, F<Panel>("limitPanel").Size + " " + F<Panel>("monitorPage").Size + " " +
-            F<Panel>("settingsPage").Size);
+        // Kisa ekranda (calisma alani boyu yetmeyen, orn. 1366x768) Wide pencere kisalir ve kaydirilir (ModeFor, 2026-12-10):
+        // o zaman tasarim boyu degil, uc panelin birbiriyle ayni boyda olmasi beklenir.
+        Size lim = F<Panel>("limitPanel").Size;
+        bool shortScreen = area.Height < size.Height + (f.Height - f.ClientSize.Height);
+        Expect("uc sayfa paneli ayni boyda", F<Panel>("monitorPage").Size == lim && F<Panel>("settingsPage").Size == lim && (shortScreen || lim == size),
+            lim + " " + F<Panel>("monitorPage").Size + " " + F<Panel>("settingsPage").Size + (shortScreen ? " (kisa ekran)" : ""));
         Expect("pencere ekrana sigar", area.Contains(f.Bounds), f.Bounds + " / " + area);
 
         // Sekme anahtarina gercek tiklama sayfayi degistirir
@@ -848,12 +1054,12 @@ static class UiDrive
         Expect("sekme anahtarina tik: Hiz siniri", F<object>("page").ToString() == "Limit" && F<Panel>("limitPanel").Visible,
             F<object>("page").ToString());
 
-        // Ayarlar sayfasi: alti kart, anahtar gercek tiklamayla donuyor, surum notlari penceresi acilip Esc ile kapaniyor
+        // Ayarlar sayfasi: yedi kart, anahtar gercek tiklamayla donuyor, surum notlari penceresi acilip Esc ile kapaniyor
         Go("Settings");
         Wait(600);
         int cardsShown = 0;
         foreach (Control c in F<Panel>("settingsPage").Controls) if (c is Card && c.Visible) cardsShown++;
-        Expect("Ayarlar: alti kart gorunur", cardsShown == 6, "" + cardsShown);
+        Expect("Ayarlar: yedi kart gorunur", cardsShown == 7, "" + cardsShown);
         Expect("Ayarlar: yazi kesik ya da binen oge yok", SettingsProblems().Length == 0, SettingsProblems());
         Expect("Ayarlar: Hakkinda'da surumun altinda kategori satiri", All(F<Panel>("settingsPage")).Exists(c => c is Label && c.Visible && c.Text == AppInfo.Tagline), "etiket yok");
         ToggleSwitch closeSwitch = F<ToggleSwitch>("chkCloseToTray");
@@ -1835,6 +2041,11 @@ static class UiDrive
         Go("Limit"); Wait(500);
         EnDialog("yeni profil penceresi", "New profile", null, delegate { ClickProfile(F<ListBox>("lstProfiles").Items.Count - 1); });
         Go("Settings"); Wait(500);
+        Card ramCard = F<Card>("ramCard");
+        Expect("en: RAM karti Ingilizce, sigar, Turkce harf yok", HasText("RAM guard") && FindButton(ramCard, "Trim now") != null && FindButton(ramCard, "Settings") != null &&
+            SettingsProblems().Length == 0 && TurkishLeft(ramCard).Length == 0, SettingsProblems() + TurkishLeft(ramCard));
+        Button ramSet = F<Button>("btnRamSet");
+        EnDialog("RAM penceresi", null, "ramForm", delegate { Click(ramSet, 10, 10); });
         Button reset = FindButton(F<Panel>("settingsPage"), "Reset");
         Expect("en: Reset dugmesi var", reset != null, reset == null ? "yok" : reset.Text);
         if (reset != null) EnDialog("sifirla onayi", null, "resetForm", delegate { Click(reset, reset.Width / 2, reset.Height / 2); });

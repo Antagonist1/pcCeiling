@@ -1,6 +1,7 @@
 using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.Globalization;
 using System.Reflection;
 using System.Reflection.Emit;
 using System.Runtime.InteropServices;
@@ -413,7 +414,8 @@ class ThemedNumber : Control
 {
     public const int BoxHeight = 32, SpinWidth = 22;
     readonly TextBox edit = new TextBox();
-    decimal min = 0, max = 100, val;
+    decimal min = 0, max = 100, val, inc = 1;
+    int decimals;
     bool hot, pressedUp, pressedDown, setting;
     public event EventHandler ValueChanged;
 
@@ -434,7 +436,8 @@ class ThemedNumber : Control
         edit.KeyPress += delegate(object o, KeyPressEventArgs e)
         {
             if (e.KeyChar == (char)Keys.Enter) { Commit(); edit.SelectAll(); e.Handled = true; return; }
-            if (!char.IsControl(e.KeyChar) && !char.IsDigit(e.KeyChar)) e.Handled = true;
+            bool sep = decimals > 0 && (e.KeyChar == ',' || e.KeyChar == '.');
+            if (!char.IsControl(e.KeyChar) && !char.IsDigit(e.KeyChar) && !sep) e.Handled = true;
         };
         edit.KeyDown += delegate(object o, KeyEventArgs e)
         {
@@ -459,13 +462,24 @@ class ThemedNumber : Control
         set { max = value; if (min > max) min = max; Value = val; }
     }
 
-    // Aralik disi deger sinira kirpilir (yerel kutu burada hata verirdi)
+    // Ondalik basamak sayisi (0: tamsayi). Yazi dile gore virgullu ya da noktali gorunur; yazarken ikisi de olur.
+    public int Decimals
+    {
+        get { return decimals; }
+        set { decimals = Math.Max(0, Math.Min(3, value)); edit.MaxLength = decimals > 0 ? 4 : 3; Value = val; UpdateText(); }
+    }
+
+    public decimal Increment { get { return inc; } set { inc = value; } }   // ok ve tekerlek adimi
+
+    public string EditText { get { return edit.Text; } }
+
+    // Aralik disi deger sinira kirpilir (yerel kutu burada hata verirdi); ondalik sayiya yuvarlanir
     public decimal Value
     {
         get { return val; }
         set
         {
-            decimal v = Math.Max(min, Math.Min(max, value));
+            decimal v = Math.Round(Math.Max(min, Math.Min(max, value)), decimals);
             bool changed = v != val;
             val = v;
             UpdateText();
@@ -476,15 +490,15 @@ class ThemedNumber : Control
     void UpdateText()
     {
         setting = true;
-        edit.Text = ((int)val).ToString();
+        edit.Text = decimals == 0 ? ((int)val).ToString() : val.ToString("F" + decimals, Lang.Culture);
         setting = false;
         Invalidate();
     }
 
-    void Step(int d)
+    public void Step(int d)
     {
         Commit();
-        Value = val + d;
+        Value = val + d * inc;
         edit.SelectAll();
     }
 
@@ -492,8 +506,8 @@ class ThemedNumber : Control
     void Commit()
     {
         if (setting) return;
-        int n;
-        if (int.TryParse(edit.Text, out n)) Value = n;
+        decimal n;
+        if (decimal.TryParse(edit.Text.Replace(',', '.'), NumberStyles.Number, CultureInfo.InvariantCulture, out n)) Value = n;
         UpdateText();
     }
 

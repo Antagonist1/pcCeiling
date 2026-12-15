@@ -16,7 +16,7 @@ $crash = ''
 $sw = [Diagnostics.Stopwatch]::StartNew()
 try {
     # Deneme bilinen bir baslangic durumundan baslar (ekran karti siniri yok); asil dosya sonda geri yazilir
-    $lines = @(Get-Content $bak -Encoding UTF8 | Where-Object { $_ -notmatch '^(LastProfile|GpuMode|GpuWatt|GpuMhz|LastPageWide|LastPageTall|CpuWhen|CpuSplit|BaseDeleted|HeatGuard|HeatCpu|HeatGpu|HeatProfile|Refresh|UpdateCheck|UpdateLast)=|^Profile=(Agresif|Deneme|Ikili)\|' })
+    $lines = @(Get-Content $bak -Encoding UTF8 | Where-Object { $_ -notmatch '^(LastProfile|GpuMode|GpuWatt|GpuMhz|LastPageWide|LastPageTall|CpuWhen|CpuSplit|BaseDeleted|HeatGuard|HeatCpu|HeatGpu|HeatProfile|Refresh|UpdateCheck|UpdateLast|RamGuard|RamStartMb|RamTargetMb|RamExclude)=|^Profile=(Agresif|Deneme|Ikili)\|' })
     $lines += 'LastProfile=Agresif', 'GpuMode=0', 'GpuWatt=0', 'GpuMhz=0', 'LastPageWide=0', 'LastPageTall=1', 'UpdateCheck=0', 'Profile=Agresif|0|2|100|0|2|100|0|0'
     [IO.File]::WriteAllLines($ini, [string[]]$lines)
     Remove-Item $log -ErrorAction SilentlyContinue

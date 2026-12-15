@@ -33,7 +33,7 @@ static class PageGrid
     }
 
     // Kart sirasi: Limit [cpu, gpu, profiles, now]; Monitor [strip, cpu, gpu, fps, disk, net, top];
-    // Settings [start, view, behavior, heat, profiles, about] (boy = 40 + satir x 64 + 8; view 3 satir: Tema, Dil, Yenileme).
+    // Settings [start, view, behavior, heat, profiles, about, ram] (boy = 40 + satir x 64 + 8; view 3 satir: Tema, Dil, Yenileme).
     // Rectangle.Empty = o duzende kart yok.
     public static Rectangle[] Slots(PageKind page, LayoutMode m)
     {
@@ -54,9 +54,9 @@ static class PageGrid
             default:
                 return wide
                     ? new Rectangle[] { R(0, 1, 12, 240), R(0, 1, 260, 240), R(1, 1, 12, 304), R(1, 1, 324, 304),
-                                        R(2, 1, 12, 304), R(2, 1, 324, 240) }
+                                        R(2, 1, 12, 304), R(2, 1, 324, 240), R(0, 1, 508, 176) }
                     : new Rectangle[] { R(0, 1, 12, 240), R(0, 1, 572, 240), R(0, 1, 260, 304), R(1, 1, 12, 304),
-                                        R(1, 1, 324, 304), R(1, 1, 636, 240) };
+                                        R(1, 1, 324, 304), R(1, 1, 636, 240), R(0, 1, 820, 176) };
         }
     }
 

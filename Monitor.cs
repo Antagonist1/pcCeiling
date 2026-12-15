@@ -1067,6 +1067,8 @@ class MonitorPanel : Panel
         }
         SetText(note, noteText);
         PlaceNote(big, note, right);
+        // Soluk ek yazi kalan yere sigmiyorsa iki satira kirilmaz, hic gosterilmez (asil bilgi buyuk degerdir)
+        if (noteText.Length > 0 && TextRenderer.MeasureText(noteText, note.Font).Width + 4 > note.Width) SetText(note, "");
     }
 
     BarRow AddRow(Control parent, string title, int y, Func<double, string> format)

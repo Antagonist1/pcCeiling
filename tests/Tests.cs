@@ -55,6 +55,7 @@ static class Tests
         SignatureLinkUrl();
         ThemedNumberClamps();
         ThemedNumberChangeEvent();
+        ThemedNumberDecimals();
         SliderRepaintsWhole();
         IdleReleaseErrorIsRetried();
         ClockModeErrorIsRetried();
@@ -85,6 +86,7 @@ static class Tests
         GridSizes();
         GridSlotsInsideAndApart();
         GridColumnsAlign();
+        GridSettingsRamSlot();
         GridPagesFillHeight();
         ModeForScreens();
         GridArrangeHidesEmpty();
@@ -98,6 +100,11 @@ static class Tests
         HeatUserChangeEndsSilently();
         HeatIgnoresUnknownReadings();
         HeatTargets();
+        RamGuardDue();
+        RamGuardOrder();
+        RamTrimCases();
+        RamTextCases();
+        RamGbCases();
         ProfileFileRoundTrip();
         ProfileFileMerge();
         ProfileFileNote();
@@ -160,6 +167,12 @@ static class Tests
         NewSettingsDefaults();
         NewSettingsClamp();
         NewSettingsRoundTrip();
+        RamSettingsDefaults();
+        RamSettingsClamp();
+        RamSettingsTargetAboveStart();
+        RamSettingsList();
+        RamSettingsRoundTrip();
+        RamSettingsResetToDefaults();
 
         Console.WriteLine();
         Console.WriteLine(failed == 0 ? "TUMU GECTI: " + passed + " test" : "BASARISIZ: " + failed + " / " + (passed + failed));
@@ -714,6 +727,160 @@ static class Tests
         Is("isi: Full Speed secim olamaz", "", HeatGuard.Target(Profile.FullName, all));
     }
 
+    // RAM bekcisi: Due(now, bos MB). Bakis araligi cagirandadir; kural yalniz esik ve bekleme suresine bakar.
+    static void RamGuardDue()
+    {
+        DateTime t0 = new DateTime(2026, 1, 1, 12, 0, 0);
+        RamGuard g = new RamGuard();   // baslangic 2560 MB (2,5 GB)
+        Is("ram: esigin altinda ilk bakista bosaltilir", "True", g.Due(t0, 2300).ToString());
+        Is("ram: esigin kendisinde bosaltilmaz", "False", g.Due(t0, 2560).ToString());
+        Is("ram: esigin ustunde bosaltilmaz", "False", g.Due(t0, 6000).ToString());
+        g.Trimmed(t0);
+        Is("ram: bosaltmadan 59 sn sonra bekler", "False", g.Due(t0.AddSeconds(59), 2000).ToString());
+        Is("ram: bosaltmadan 60 sn sonra yeniden", "True", g.Due(t0.AddSeconds(60), 2000).ToString());
+        RamGuard hand = new RamGuard();
+        hand.Trimmed(t0);   // elle bosaltma da bekleme suresini baslatir
+        Is("ram: elle bosaltma bekleme suresini baslatir", "False/True", hand.Due(t0.AddSeconds(30), 100) + "/" + hand.Due(t0.AddSeconds(61), 100));
+        RamGuard custom = new RamGuard { StartMb = 4096 };
+        Is("ram: esik ayardan gelir", "True/False", custom.Due(t0, 3000) + "/" + custom.Due(t0, 4096));
+    }
+
+    static ProcInfo Pi(int pid, string name, long mb) { return new ProcInfo { Pid = pid, Name = name, WorkingSet = mb * 1024 * 1024 }; }
+
+    static string RamOrder(List<ProcInfo> procs, string[] exclude, int fg)
+    {
+        List<string> names = new List<string>();
+        foreach (ProcInfo p in RamGuard.Order(procs, exclude, fg)) names.Add(p.Name);
+        return string.Join(",", names.ToArray());
+    }
+
+    static void RamGuardOrder()
+    {
+        List<ProcInfo> all = new List<ProcInfo> { Pi(1, "kucuk.exe", 200), Pi(2, "buyuk.exe", 900), Pi(3, "orta.exe", 500) };
+        Is("ram: buyukten kucuge siralar", "buyuk.exe,orta.exe,kucuk.exe", RamOrder(all, new string[0], -1));
+        Is("ram: on pencere atlanir", "buyuk.exe,kucuk.exe", RamOrder(all, new string[0], 3));
+        Is("ram: listedeki ad buyuk/kucuk harf ve .exe farkina bakmadan atlanir", "buyuk.exe",
+            RamOrder(all, new string[] { "ORTA", "Kucuk.EXE" }, -1));
+        Is("ram: dwm ve audiodg her durumda dokunulmaz", "oyun.exe",
+            RamOrder(new List<ProcInfo> { Pi(4, "dwm.exe", 800), Pi(5, "audiodg.exe", 700), Pi(6, "oyun.exe", 600) }, new string[0], -1));
+        Is("ram: sistem sureclerinin adi .exe'siz da tanir", "oyun.exe",
+            RamOrder(new List<ProcInfo> { Pi(4, "System", 800), Pi(5, "Memory Compression", 700), Pi(6, "oyun.exe", 600) }, new string[0], -1));
+        Is("ram: 50 MB alti atlanir", "a.exe", RamOrder(new List<ProcInfo> { Pi(7, "a.exe", 50), Pi(8, "b.exe", 49) }, new string[0], -1));
+        Is("ram: bos liste bos doner", "", RamOrder(new List<ProcInfo>(), new string[0], -1));
+    }
+
+    // RAM bosaltici: sahte bellek. Her basarili Trim, bos RAM'i o surecin calisma kumesi kadar artirir (drop: tersine dusurur).
+    // Lag: gercek Windows gibi bos RAM Trim'den hemen sonra degil, Settle() beklemesinden sonra yukselir.
+    class FakeMem : IMemory
+    {
+        public double Avail, Pending;
+        public bool Lag;
+        public int Settles;
+        public List<ProcInfo> Procs = new List<ProcInfo>();
+        public List<int> Trimmed = new List<int>();
+        public HashSet<int> Fails = new HashSet<int>();
+        public int Foreground = -1;
+        public double Drop;
+        public double AvailMb() { return Avail; }
+        public List<ProcInfo> Processes() { return Procs; }
+        public int ForegroundPid() { return Foreground; }
+        public void Settle() { Settles++; Avail += Pending; Pending = 0; }
+        public bool Trim(int pid)
+        {
+            Trimmed.Add(pid);
+            if (Fails.Contains(pid)) return false;
+            foreach (ProcInfo p in Procs)
+                if (p.Pid == pid)
+                {
+                    if (Lag) Pending += p.WorkingSet / (1024.0 * 1024) - Drop;
+                    else Avail += p.WorkingSet / (1024.0 * 1024) - Drop;
+                }
+            return true;
+        }
+    }
+
+    static FakeMem RamFake(double avail)
+    {
+        FakeMem m = new FakeMem { Avail = avail };
+        m.Procs.Add(Pi(1, "a.exe", 800));
+        m.Procs.Add(Pi(2, "b.exe", 600));
+        m.Procs.Add(Pi(3, "c.exe", 400));
+        return m;
+    }
+
+    static string RamRun(FakeMem m, int targetMb, bool toTarget, params string[] exclude)
+    {
+        RamResult r = RamTrim.Run(m, exclude, targetMb, toTarget);
+        return string.Join(",", m.Trimmed.ConvertAll<string>(delegate(int i) { return i.ToString(); }).ToArray()) +
+               "|" + r.Count + "|" + Math.Round(r.FreedMb) + "|" + Math.Round(r.AvailAfterMb) + "|" + r.Reached;
+    }
+
+    static void RamTrimCases()
+    {
+        Is("ram bosaltici: hedefe varinca durur, kalan surecler dokunulmaz", "1|1|800|3000|True", RamRun(RamFake(2200), 3000, true));
+        Is("ram bosaltici: hedefe varana kadar buyukten kucuge", "1,2|2|1400|3600|True", RamRun(RamFake(2200), 3500, true));
+        Is("ram bosaltici: elle bosaltma hedefe bakmadan hepsini bosaltir", "1,2,3|3|1800|4000|True", RamRun(RamFake(2200), 3000, false));
+        Is("ram bosaltici: acilamayan surec sayilmaz ama siradaki denenir", "1,2|1|600|2800|False", RamRun(Fail(RamFake(2200), 1), 9000, false, "c.exe"));
+        Is("ram bosaltici: liste bitti hedef gecilmediyse hedefe ulasilmadi", "1,2,3|3|1800|4000|False", RamRun(RamFake(2200), 9000, true));
+        Is("ram bosaltici: dokunulmayan listedeki surece Trim gitmez", "1,3|2|1200|3400|True", RamRun(RamFake(2200), 3000, false, "B"));
+        FakeMem fg = RamFake(2200);
+        fg.Foreground = 1;
+        Is("ram bosaltici: on pencereye Trim gitmez", "2,3|2|1000|3200|True", RamRun(fg, 3000, false));
+        FakeMem drop = RamFake(2200);
+        drop.Drop = 900;   // bos RAM baska bir sey yuzunden dustu
+        Is("ram bosaltici: acilan bellek eksi cikmaz", "1,2,3|3|0|1300|False", RamRun(drop, 3000, false));
+        Is("ram bosaltici: bos RAM zaten hedefteyse hic Trim yok", "|0|0|3500|True", RamRun(RamFake(3500), 3000, true));
+        FakeMem lag = RamFake(2200);
+        lag.Lag = true;
+        Is("ram bosaltici: bos RAM gec yukselse de hedefe varinca durur (tahmin calisma kumesinden)", "1|1|800|3000|True", RamRun(lag, 3000, true));
+        Is("ram bosaltici: son olcum bekleyisten sonra (gecikmeli bellekte acilan dogru okunur)", "1", "" + lag.Settles);
+        FakeMem none = RamFake(3500);
+        RamRun(none, 3000, true);
+        Is("ram bosaltici: hic surec bosaltilmadiysa beklenmez", "0", "" + none.Settles);
+    }
+
+    static FakeMem Fail(FakeMem m, int pid) { m.Fails.Add(pid); return m; }
+
+    static void RamGbCases()
+    {
+        Is("ram: MB -> GB (bir ondalik)", "2.5/3.0/0.5/7.5", RamText.ToGb(2560).ToString("F1", System.Globalization.CultureInfo.InvariantCulture) + "/" +
+            RamText.ToGb(3072).ToString("F1", System.Globalization.CultureInfo.InvariantCulture) + "/" + RamText.ToGb(512).ToString("F1", System.Globalization.CultureInfo.InvariantCulture) + "/" +
+            RamText.ToGb(7680).ToString("F1", System.Globalization.CultureInfo.InvariantCulture));
+        Is("ram: GB -> MB (1 GB = 1024 MB)", "2560/3072/102/512", RamText.ToMb(2.5m) + "/" + RamText.ToMb(3.0m) + "/" + RamText.ToMb(0.1m) + "/" + RamText.ToMb(0.5m));
+        Is("ram: kayitli esik GB'a cevrilip donunce ayni", "2560/3072/512/7680", RamText.ToMb(RamText.ToGb(2560)) + "/" + RamText.ToMb(RamText.ToGb(3072)) + "/" +
+            RamText.ToMb(RamText.ToGb(512)) + "/" + RamText.ToMb(RamText.ToGb(7680)));
+        Is("ram: hedef baslangictan en az 0,5 GB yuksek olmali", "True/False/True/False/True",
+            RamText.Valid(2.5m, 3.0m) + "/" + RamText.Valid(2.5m, 2.9m) + "/" + RamText.Valid(2.6m, 3.1m) + "/" + RamText.Valid(3.0m, 3.0m) + "/" + RamText.Valid(0.5m, 8.0m));
+        Is("ram: dogru ciftte MB farki 512'den az olmaz", "True", "" + (RamText.ToMb(3.1m) - RamText.ToMb(2.6m) >= RamGuard.GapMb && RamText.ToMb(1.7m) - RamText.ToMb(1.2m) >= RamGuard.GapMb));
+    }
+
+    static string RamRow(RamCardText t) { return t.Title + " | " + t.Note + " | " + (t.Badge ?? "-"); }
+
+    static void RamTextCases()
+    {
+        UiLang old = Lang.Current;
+        try
+        {
+            RamResult done = new RamResult { At = new DateTime(2026, 1, 1, 14, 2, 0), FreedMb = 1434, AvailAfterMb = 3900, Count = 12, Reached = true };
+            RamResult miss = new RamResult { At = new DateTime(2026, 1, 1, 14, 2, 0), FreedMb = 300, AvailAfterMb = 2700, Count = 4, Reached = false };
+            Lang.Current = UiLang.Tr;
+            Is("ram yazi: ozet satiri", "2,5 GB altında, 3,0 GB'a kadar · ", RamText.Summary(2560, 3072));
+            Is("ram yazi: henuz bosaltmadi", "Henüz boşaltmadı | Boş RAM 2,5 GB'ın altına inmedi. | -", RamRow(RamText.Row(false, true, 0, 2560, 3072, null, 0)));
+            Is("ram yazi: son bosaltma", "Son boşaltma 14:02 | 1,4 GB açıldı · 12 program · bugün 3 kez | -", RamRow(RamText.Row(false, true, 0, 2560, 3072, done, 3)));
+            Is("ram yazi: hedefe ulasilmadi", "Son boşaltma 14:02 | 0,3 GB açıldı · 2,6 GB boş | hedefe ulaşmadı", RamRow(RamText.Row(false, true, 0, 2560, 3072, miss, 1)));
+            Is("ram yazi: bosaltiyor (hedefli)", "Boşaltıyor… | Boş RAM 2,3 GB → hedef 3,0 GB | -", RamRow(RamText.Row(true, true, 2355, 2560, 3072, done, 3)));
+            Is("ram yazi: bosaltiyor (elle, hepsi)", "Boşaltıyor… | Hepsi boşaltılıyor | -", RamRow(RamText.Row(true, false, 2355, 2560, 3072, done, 3)));
+            Lang.Current = UiLang.En;
+            Is("ram yazi: ozet satiri (en)", "Below 2.5 GB, up to 3.0 GB · ", RamText.Summary(2560, 3072));
+            Is("ram yazi: henuz bosaltmadi (en)", "Nothing trimmed yet | Free RAM hasn't dropped below 2.5 GB. | -", RamRow(RamText.Row(false, true, 0, 2560, 3072, null, 0)));
+            Is("ram yazi: son bosaltma (en)", "Last trim 14:02 | 1.4 GB freed · 12 apps · 3 times today | -", RamRow(RamText.Row(false, true, 0, 2560, 3072, done, 3)));
+            Is("ram yazi: bugun bir kez (en)", "Last trim 14:02 | 1.4 GB freed · 12 apps · once today | -", RamRow(RamText.Row(false, true, 0, 2560, 3072, done, 1)));
+            Is("ram yazi: hedefe ulasilmadi (en)", "Last trim 14:02 | 0.3 GB freed · 2.6 GB free | target not reached", RamRow(RamText.Row(false, true, 0, 2560, 3072, miss, 1)));
+            Is("ram yazi: bosaltiyor (en)", "Trimming… | Free RAM 2.3 GB → target 3.0 GB | -", RamRow(RamText.Row(true, true, 2355, 2560, 3072, done, 3)));
+        }
+        finally { Lang.Current = old; }
+    }
+
     static void RefreshRateTable()
     {
         Func<int, bool, bool, bool, int> ms = RefreshRate.TickMs;
@@ -1047,6 +1214,40 @@ static class Tests
         Is("sayi kutusu: ustten kirpilir", "100", n.Value.ToString());
         n.Value = 3;
         Is("sayi kutusu: alttan kirpilir", "10", n.Value.ToString());
+    }
+
+    static void ThemedNumberDecimals()
+    {
+        UiLang old = Lang.Current;
+        try
+        {
+            Lang.Current = UiLang.Tr;
+            ThemedNumber n = new ThemedNumber();
+            n.Decimals = 1;
+            n.Increment = 0.1m;
+            n.Minimum = 0.5m;
+            n.Maximum = 7.5m;
+            n.Value = 2.5m;
+            Is("ondalikli sayi kutusu: yazi virgullu", "2,5", n.EditText);
+            n.Step(1);
+            Is("ondalikli sayi kutusu: ok 0,1 adim", "2,6", n.EditText);
+            n.Step(-1); n.Step(-1);
+            Is("ondalikli sayi kutusu: asagi ok", "2,4", n.EditText);
+            n.Value = 9;
+            Is("ondalikli sayi kutusu: ustten kirpilir", "7,5", n.EditText);
+            n.Value = 0.1m;
+            Is("ondalikli sayi kutusu: alttan kirpilir", "0,5", n.EditText);
+            n.Value = 2.46m;
+            Is("ondalikli sayi kutusu: bir ondaliga yuvarlanir", "2,5/2.5", n.EditText + "/" + n.Value.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            Lang.Current = UiLang.En;
+            n.Value = 3.1m;
+            Is("ondalikli sayi kutusu: English'te nokta", "3.1", n.EditText);
+            ThemedNumber whole = new ThemedNumber();
+            whole.Value = 50;
+            whole.Step(1);
+            Is("tamsayi sayi kutusu eskisi gibi", "51", whole.EditText);
+        }
+        finally { Lang.Current = old; }
     }
 
     static void ThemedNumberChangeEvent()
@@ -1431,6 +1632,60 @@ static class Tests
             NewKeys(Settings.Parse(s.ToLines())));
     }
 
+    static string RamKeys(Settings s)
+    {
+        return s.RamGuard + "/" + s.RamStartMb + "/" + s.RamTargetMb + "/" + string.Join(",", s.RamExclude.ToArray());
+    }
+
+    static void RamSettingsDefaults()
+    {
+        Is("ram ayarlari eski dosyada varsayilan (kapali, 2,5 -> 3 GB, bos liste)", "False/2560/3072/",
+            RamKeys(Settings.Parse(new string[] { "LastProfile=Oyun", "GpuMode=1" })));
+    }
+
+    static void RamSettingsClamp()
+    {
+        Is("ram esikleri alt sinira kirpilir", "True/512/1024/",
+            RamKeys(Settings.Parse(new string[] { "RamGuard=1", "RamStartMb=10", "RamTargetMb=20" })));
+        Is("ram esikleri ust sinira kirpilir", "False/7680/8192/",
+            RamKeys(Settings.Parse(new string[] { "RamStartMb=99999", "RamTargetMb=99999" })));
+        Is("ram bozuk deger varsayilana doner", "False/2560/3072/",
+            RamKeys(Settings.Parse(new string[] { "RamGuard=evet", "RamStartMb=x", "RamTargetMb=" })));
+    }
+
+    static void RamSettingsTargetAboveStart()
+    {
+        Is("ram hedefi baslangictan en az 512 MB yuksek: hedef yukselir", "False/4096/4608/",
+            RamKeys(Settings.Parse(new string[] { "RamStartMb=4096", "RamTargetMb=4096" })));
+        Is("ram hedefi baslangictan dusukse hedef yukselir", "False/3000/3512/",
+            RamKeys(Settings.Parse(new string[] { "RamStartMb=3000", "RamTargetMb=2000" })));
+        Is("ram satir sirasi fark etmez (hedef once, baslangic sonra)", "False/3000/3512/",
+            RamKeys(Settings.Parse(new string[] { "RamTargetMb=2000", "RamStartMb=3000" })));
+        Is("ram yeterli aralikta hedef degismez", "False/2000/2512/",
+            RamKeys(Settings.Parse(new string[] { "RamStartMb=2000", "RamTargetMb=2512" })));
+    }
+
+    static void RamSettingsList()
+    {
+        Is("ram listesi tekrarsiz ve bossuz okunur (buyuk/kucuk harf ve .exe farki sayilmaz)", "False/2560/3072/Vodka.exe,RustDesk.exe",
+            RamKeys(Settings.Parse(new string[] { "RamExclude=Vodka.exe||vodka|RustDesk.exe|VODKA.EXE| " })));
+    }
+
+    static void RamSettingsRoundTrip()
+    {
+        Settings s = new Settings { RamGuard = true, RamStartMb = 2048, RamTargetMb = 4096 };
+        s.RamExclude.Add("vodka.exe");
+        s.RamExclude.Add("rustdesk.exe");
+        Is("ram ayarlari kaydet-oku sonrasi ayni", "True/2048/4096/vodka.exe,rustdesk.exe", RamKeys(Settings.Parse(s.ToLines())));
+    }
+
+    static void RamSettingsResetToDefaults()
+    {
+        Settings old = new Settings { RamGuard = true, RamStartMb = 2048, RamTargetMb = 4096 };
+        old.RamExclude.Add("vodka.exe");
+        Is("varsayilanlara donunce ram ayarlari da ilk haline doner", "False/2560/3072/", RamKeys(Settings.ResetKeeping(old)));
+    }
+
     static void ProfileGpuMatching()
     {
         Profile keep = new Profile { GpuMode = -1 };
@@ -1588,10 +1843,10 @@ static class Tests
     static void SettingsSlotsMatchDesign()
     {
         Is("ayarlar yuvalari genis",
-           "12,12 362x240 | 12,260 362x240 | 386,12 362x304 | 386,324 362x304 | 760,12 362x304 | 760,324 362x240",
+           "12,12 362x240 | 12,260 362x240 | 386,12 362x304 | 386,324 362x304 | 760,12 362x304 | 760,324 362x240 | 12,508 362x176",
            Boxes(PageGrid.Slots(PageKind.Settings, LayoutMode.Wide)));
         Is("ayarlar yuvalari uzun",
-           "12,12 362x240 | 12,572 362x240 | 12,260 362x304 | 386,12 362x304 | 386,324 362x304 | 386,636 362x240",
+           "12,12 362x240 | 12,572 362x240 | 12,260 362x304 | 386,12 362x304 | 386,324 362x304 | 386,636 362x240 | 12,820 362x176",
            Boxes(PageGrid.Slots(PageKind.Settings, LayoutMode.Tall)));
     }
 
@@ -1774,6 +2029,19 @@ static class Tests
                 }
             }
         Check("yuvalar sayfanin icinde ve cakismaz", bad.Length == 0, bad);
+    }
+
+    static void GridSettingsRamSlot()
+    {
+        // RAM bekcisi karti (7. yuva) sayfanin altindan 12 px pay birakir
+        string bad = "";
+        foreach (LayoutMode m in AllModes)
+        {
+            Rectangle[] s = PageGrid.Slots(PageKind.Settings, m);
+            if (s.Length != 7) bad += " " + m + " yuva sayisi=" + s.Length;
+            else if (s[6].Bottom > PageGrid.SizeFor(m).Height - 12) bad += " " + m + " alt=" + s[6].Bottom;
+        }
+        Check("ayarlar 7. yuva (RAM bekcisi) sayfaya sigar", bad.Length == 0, bad);
     }
 
     static void GridColumnsAlign()

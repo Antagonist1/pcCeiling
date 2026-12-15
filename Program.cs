@@ -792,6 +792,10 @@ class Settings
     public int HeatCpu = 90;      // islemci siniri (derece, 60-105)
     public int HeatGpu = 85;      // ekran karti siniri
     public string HeatProfile = "";   // asilinca gecilecek profil; "" = yalniz bildir
+    public bool RamGuard;         // RAM bekcisi acik
+    public int RamStartMb = 2560; // bos RAM bunun altina inince bosalt (MB, 512 - 7680)
+    public int RamTargetMb = 3072;   // bos RAM bu degere cikana kadar bosalt (MB, en az baslangic + 512)
+    public List<string> RamExclude = new List<string>();   // bosaltilmayacak program adlari
     public int Refresh;           // yenileme hizi: 0, 1, 2 -> 1, 2, 5 sn
     public bool UpdateCheck = true;   // guncellemeleri denetle
     public string UpdateLast = "";    // son denetim gunu (yyyy-MM-dd)
@@ -799,6 +803,7 @@ class Settings
     public string NotesAnnounced = "";   // "guncellendi" bildirimi bu surum icin gosterildi
 
     public const int HeatMin = 60, HeatMax = 105;
+    public const int RamMinMb = 512, RamMaxMb = 8192;
 
     public static string FilePathPublic { get { return FilePath; } }
     public static string PathOverride = null;   // yalniz deneme araci: sifirlama gercek klasore yazmasin
@@ -851,6 +856,10 @@ class Settings
             else if (key == "HeatCpu") s.HeatCpu = Math.Max(HeatMin, Math.Min(HeatMax, ToInt(val, 90)));
             else if (key == "HeatGpu") s.HeatGpu = Math.Max(HeatMin, Math.Min(HeatMax, ToInt(val, 85)));
             else if (key == "HeatProfile") s.HeatProfile = val;
+            else if (key == "RamGuard") s.RamGuard = val == "1";
+            else if (key == "RamStartMb") s.RamStartMb = Math.Max(RamMinMb, Math.Min(RamMaxMb - global::RamGuard.GapMb, ToInt(val, 2560)));
+            else if (key == "RamTargetMb") s.RamTargetMb = Math.Min(RamMaxMb, ToInt(val, 3072));
+            else if (key == "RamExclude") s.RamExclude = RamNames(val);
             else if (key == "Refresh") s.Refresh = Math.Max(0, Math.Min(2, ToInt(val, 0)));
             else if (key == "UpdateCheck") s.UpdateCheck = val != "0";
             else if (key == "UpdateLast") s.UpdateLast = val;
@@ -862,8 +871,19 @@ class Settings
                 if (p != null) s.Custom.Add(p);
             }
         }
+        s.RamTargetMb = Math.Max(s.RamTargetMb, s.RamStartMb + global::RamGuard.GapMb);   // satir sirasi fark etmesin
         DropReserved(s);
         return s;
+    }
+
+    // "a.exe|b" -> tekrarsiz, bossuz liste (buyuk/kucuk harf ve ".exe" farki sayilmaz; ilk yazilis kalir)
+    static List<string> RamNames(string val)
+    {
+        List<string> names = new List<string>();
+        HashSet<string> seen = new HashSet<string>();
+        foreach (string n in val.Split('|'))
+            if (n.Trim().Length > 0 && seen.Add(global::RamGuard.Norm(n))) names.Add(n.Trim());
+        return names;
     }
 
     public static bool SameName(string a, string b)
@@ -919,6 +939,10 @@ class Settings
         lines.Add("HeatCpu=" + HeatCpu);
         lines.Add("HeatGpu=" + HeatGpu);
         lines.Add("HeatProfile=" + HeatProfile);
+        lines.Add("RamGuard=" + (RamGuard ? "1" : "0"));
+        lines.Add("RamStartMb=" + RamStartMb);
+        lines.Add("RamTargetMb=" + RamTargetMb);
+        lines.Add("RamExclude=" + string.Join("|", RamExclude.ToArray()));
         lines.Add("Refresh=" + Refresh);
         lines.Add("UpdateCheck=" + (UpdateCheck ? "1" : "0"));
         lines.Add("UpdateLast=" + UpdateLast);
@@ -2938,7 +2962,7 @@ class MainForm : Form
     enum Page { Limit, Monitor, Settings }
 
     Panel limitPanel;
-    readonly Card[] limitCards = new Card[4], settingsCards = new Card[6];   // yuva sirasiyla
+    readonly Card[] limitCards = new Card[4], settingsCards = new Card[7];   // yuva sirasiyla
     int forcedMode = -1;   // yalnizca denemeler (Harness2): -1 ekrana gore, 0 Wide, 1 Tall
     LayoutMode mode = LayoutMode.Wide;
     const int TabStrip = 56;   // sekme seridinin boyu: panel bunun altindan baslar
@@ -2997,7 +3021,11 @@ class MainForm : Form
     Button btnRestart;
     ThemedCombo cmbHeat;
     List<string> heatTargets = new List<string>();   // cmbHeat satirlarinin (ilk satirdan sonra) profil adlari
-    Card heatCard;
+    Card heatCard, ramCard;
+    ToggleSwitch tgRam;
+    Label lblRamSummary, lblRamHead, lblRamNote;
+    Badge ramBadge;
+    Button btnRamSet, btnRamNow;
     Label lblThemeNote, lblUpdate, lblImportNote;
 
     Panel BuildSettingsPage()
@@ -3088,6 +3116,33 @@ class MainForm : Form
         cmbHeat.SetBounds(heatCard.Width - 16 - 160, 40 + 3 * RowHeight + 16, 160, 32);
         cmbHeat.SelectedIndexChanged += delegate { if (!syncing) OnHeatProfileChosen(); };
         heatCard.Controls.Add(cmbHeat);
+
+        // RAM bekcisi: ust satir anahtar + ozet + "Ayarla >", alt satir son sonuc + "Simdi bosalt >" (UpdateRamCard doldurur)
+        ramCard = SettingsCard(p, 6, Lang.T("RAM bekçisi", "RAM guard"));
+        lblRamSummary = SettingText(ramCard, 0, Lang.T("RAM bekçisi", "RAM guard"), " ");
+        tgRam = new ToggleSwitch();
+        tgRam.Name = "tgRam";
+        tgRam.SetBounds(ramCard.Width - 16 - 46, 40 + 18, 46, 28);
+        tgRam.Checked = settings.RamGuard;
+        tgRam.CheckedChanged += delegate { if (!syncing) OnRamToggled(); };
+        ramCard.Controls.Add(tgRam);
+        btnRamSet = new Button();
+        btnRamSet.Name = "btnRamSet";
+        btnRamSet.Text = Lang.T("Ayarla ›", "Settings ›");
+        btnRamSet.Tag = "link";
+        btnRamSet.TextAlign = ContentAlignment.MiddleLeft;
+        btnRamSet.Click += delegate { ShowRamSettings(); };
+        ramCard.Controls.Add(btnRamSet);
+        lblRamNote = SettingText(ramCard, 1, " ", " ", 100);
+        foreach (Control t in ramCard.Controls) if ("title".Equals(t.Tag) && t.Top == 40 + RowHeight + 8) lblRamHead = (Label)t;
+        ramBadge = new Badge();
+        ramBadge.Name = "ramBadge";
+        ramBadge.Kind = BadgeKind.Warn;
+        ramCard.Controls.Add(ramBadge);
+        btnRamNow = AddLinkButton(ramCard, 1, Lang.T("Şimdi boşalt ›", "Trim now ›"), delegate { TrimNow(); });
+        btnRamNow.Name = "btnRamNow";
+        btnRamNow.SetBounds(ramCard.Width - 16 - 112, 40 + RowHeight + 4, 112, 22);   // 22 px: ust satirda, alttaki not satirina binmez
+        UpdateRamCard();
 
         Card data = SettingsCard(p, 4, Lang.T("Profiller ve ayar dosyası", "Profiles and settings file"));
         SettingText(data, 0, Lang.T("Dışa aktar", "Export"), Lang.T("Tüm profiller tek dosyaya.", "All profiles into one file."), 112);
@@ -3201,6 +3256,277 @@ class MainForm : Form
         cmbHeat.DropDownWidth = 220;
         cmbHeat.SelectedIndex = target.Length == 0 ? 0 : heatTargets.IndexOf(target) + 1;
         syncing = was;
+    }
+
+    // ---- RAM bekcisi ---------------------------------------------------------
+
+    readonly RamGuard ram = new RamGuard();
+    internal IMemory Memory = new WinMemory();   // deneme araci sahtesini koyabilsin
+    bool ramTrimming, ramToTarget;
+    double ramRunAvail;                          // boşaltma baslarkenki bos RAM (kartta "Bosaltiyor..." satiri)
+    RamResult ramLast;                           // son sonuc; dosyaya yazilmaz
+    int ramToday;                                // bugunku boşaltma sayisi
+    DateTime ramTodayOn;
+
+    // ---- RAM bekcisi penceresi ("Ayarla >") ------------------------------------
+    // Esikler ve dokunulmayan programlar; her sey Kaydet'e kadar gecici kopyada durur, Vazgec hicbir seyi degistirmez.
+
+    internal Func<List<string>> RunningApps = WindowedApps;   // deneme araci sahtesini koyabilsin
+
+    // Penceresi olan programlarin dosya adlari: sirali, tekrarsiz
+    static List<string> WindowedApps()
+    {
+        List<string> names = new List<string>();
+        foreach (Process p in Process.GetProcesses())
+        {
+            try { if (p.MainWindowHandle != IntPtr.Zero) names.Add(p.ProcessName + ".exe"); }
+            catch (Exception) { }   // surec arada kapandi ya da okunamiyor
+            finally { p.Dispose(); }
+        }
+        names.Sort(StringComparer.OrdinalIgnoreCase);
+        List<string> unique = new List<string>();
+        foreach (string n in names)
+            if (unique.Count == 0 || RamGuard.Norm(unique[unique.Count - 1]) != RamGuard.Norm(n)) unique.Add(n);
+        return unique;
+    }
+
+    // Sayi satiri: solda ad, ortada ondalikli kutu, sagda birim
+    ThemedNumber RamNumber(Control parent, int y, string label, string unit, string name, decimal min, decimal max, decimal value)
+    {
+        AddLabel(parent, label, 20, y + 10, 120, 20);
+        ThemedNumber n = new ThemedNumber();
+        n.Name = name;
+        n.Decimals = 1;
+        n.Increment = 0.1m;
+        n.Minimum = min;
+        n.Maximum = max;
+        n.Value = value;
+        n.SetBounds(150, y + 4, 76, 32);
+        parent.Controls.Add(n);
+        AddLabel(parent, unit, 236, y + 10, 144, 20).ForeColor = Theme.Muted;
+        return n;
+    }
+
+    void ShowRamSettings()
+    {
+        List<string> excluded = new List<string>(settings.RamExclude);
+        List<string> running = RunningApps();
+        using (Form f = new Form())
+        {
+            f.Name = "ramForm";
+            f.Text = Lang.T("RAM bekçisi", "RAM guard");
+            f.Font = Font;
+            f.FormBorderStyle = FormBorderStyle.FixedDialog;
+            f.StartPosition = FormStartPosition.CenterParent;
+            f.MaximizeBox = false;
+            f.MinimizeBox = false;
+            f.ShowInTaskbar = false;
+            f.ClientSize = new Size(400, 476);
+            f.BackColor = Theme.Card;
+            Font small = new Font(Font.FontFamily, 8f);
+
+            AddLabel(f, Lang.T("RAM bekçisi", "RAM guard"), 20, 14, 360, 20).Font = new Font(Font, FontStyle.Bold);
+            ThemedNumber numStart = RamNumber(f, 42, Lang.T("Başla", "Start"), Lang.T("GB boşun altında", "GB free or less"),
+                "numRamStart", 0.5m, 7.5m, RamText.ToGb(settings.RamStartMb));
+            ThemedNumber numTarget = RamNumber(f, 82, Lang.T("Hedef", "Target"), Lang.T("GB boşa kadar", "GB free"),
+                "numRamTarget", 1.0m, 8.0m, RamText.ToGb(settings.RamTargetMb));
+            Label err = AddLabel(f, Lang.T("Hedef, başlangıçtan en az 0,5 GB yüksek olmalı.", "Target must be at least 0.5 GB above start."), 20, 124, 360, 16);
+            err.Name = "lblRamErr";
+            err.Font = small;
+            err.ForeColor = Theme.Danger;
+            err.Visible = false;
+            Label how = AddLabel(f, Lang.T("En çok bellek tutan programdan başlar, hedefe varınca durur. En fazla dakikada bir.",
+                "Starts with the app using the most memory, stops at the target. At most once a minute."), 20, 144, 360, 30);
+            how.Font = small;
+            how.ForeColor = Theme.Muted;
+
+            AddLabel(f, Lang.T("Dokunulmayan programlar", "Never trimmed"), 20, 182, 360, 20);
+            Panel list = new Panel();
+            list.Name = "ramList";
+            list.BorderStyle = BorderStyle.FixedSingle;
+            list.BackColor = Theme.Card;
+            list.AutoScroll = true;
+            list.SetBounds(20, 204, 360, 90);
+            f.Controls.Add(list);
+
+            ThemedCombo pick = new ThemedCombo();
+            pick.Name = "cmbRamPick";
+            pick.Placeholder = Lang.T("Çalışan programdan seç", "Pick a running app");
+            pick.SetBounds(20, 302, 266, 32);
+            f.Controls.Add(pick);
+            Button add = new Button();
+            add.Name = "btnRamAdd";
+            add.Text = Lang.T("Ekle", "Add");
+            add.SetBounds(294, 302, 86, 32);
+            f.Controls.Add(add);
+
+            AddLabel(f, Lang.T("O an önde duran program ile Windows'un ekran ve ses süreçleri her zaman dokunulmaz.",
+                "The app in front and Windows' display and audio processes are always skipped."), 20, 342, 360, 30).Font = small;
+            AddLabel(f, Lang.T("RAM kazandırmaz; boştaki programlara dönünce bir an ağır açılabilirler.",
+                "Adds no RAM; idle apps may be slow for a moment when you return to them."), 20, 376, 360, 30).Font = small;
+
+            Button ok = new Button();
+            ok.Name = "btnRamOk";
+            ok.Text = Lang.T("Kaydet", "Save");
+            ok.Tag = "primary";
+            ok.SetBounds(380 - 96, 476 - 16 - 34, 96, 34);
+            Button cancel = new Button();
+            cancel.Name = "btnRamCancel";
+            cancel.Text = Lang.T("Vazgeç", "Cancel");
+            cancel.DialogResult = DialogResult.Cancel;
+            cancel.SetBounds(380 - 96 - 8 - 96, 476 - 16 - 34, 96, 34);
+            f.Controls.Add(ok);
+            f.Controls.Add(cancel);
+            f.AcceptButton = ok;
+            f.CancelButton = cancel;
+
+            Action rebuild = null;
+            Action fillPick = delegate
+            {
+                pick.Items.Clear();
+                foreach (string n in running)
+                    if (!excluded.Exists(delegate(string e) { return RamGuard.Norm(e) == RamGuard.Norm(n); })) pick.Items.Add(n);
+                pick.SelectedIndex = -1;
+                pick.DropDownWidth = 266;
+            };
+            rebuild = delegate
+            {
+                Control[] old = new Control[list.Controls.Count];
+                list.Controls.CopyTo(old, 0);
+                foreach (Control c in old) c.Dispose();
+                list.Controls.Clear();
+                if (excluded.Count == 0)
+                    AddLabel(list, Lang.T("Liste boş", "Empty list"), 8, 6, 300, 20).ForeColor = Theme.Muted;
+                for (int i = 0; i < excluded.Count; i++)
+                {
+                    string name = excluded[i];
+                    AddLabel(list, name, 8, i * 28 + 4, 270, 20);
+                    Button x = new Button();
+                    x.Name = "ramDel_" + name;
+                    x.Text = "✕";
+                    x.Tag = "link";
+                    x.SetBounds(310, i * 28, 28, 28);
+                    x.Click += delegate { excluded.Remove(name); rebuild(); fillPick(); };
+                    list.Controls.Add(x);
+                }
+                ThemeApplier.Apply(list, null);
+            };
+            add.Click += delegate
+            {
+                if (pick.SelectedIndex < 0) return;
+                excluded.Add((string)pick.SelectedItem);
+                rebuild();
+                fillPick();
+            };
+            Action validate = delegate
+            {
+                bool good = RamText.Valid(numStart.Value, numTarget.Value);
+                err.Visible = !good;
+                ok.Enabled = good;
+            };
+            numStart.ValueChanged += delegate { validate(); };
+            numTarget.ValueChanged += delegate { validate(); };
+            ok.Click += delegate
+            {
+                ok.Focus();   // yazilmakta olan sayi kutusu degerini once islesin
+                if (!RamText.Valid(numStart.Value, numTarget.Value)) return;
+                settings.RamStartMb = RamText.ToMb(numStart.Value);
+                settings.RamTargetMb = RamText.ToMb(numTarget.Value);
+                settings.RamExclude = new List<string>(excluded);
+                settings.Save();
+                UpdateRamCard();
+                f.DialogResult = DialogResult.OK;
+            };
+
+            f.HandleCreated += delegate { ThemeApplier.TitleBar(f); };
+            ThemeApplier.Apply(f, null);
+            rebuild();
+            fillPick();
+            validate();
+            f.ShowDialog(this);
+        }
+    }
+
+    void OnRamToggled()
+    {
+        settings.RamGuard = tgRam.Checked;
+        settings.Save();
+    }
+
+    // Ana zamanlayici 10 sn'de bir buraya gelir: esigin altindaysa ve bekleme suresi dolduysa hedefe kadar bosaltir
+    void RamTick(DateTime now)
+    {
+        if (!settings.RamGuard || ramTrimming) return;
+        ram.StartMb = settings.RamStartMb;
+        ram.TargetMb = settings.RamTargetMb;
+        double avail = Memory.AvailMb();
+        if (ram.Due(now, avail)) StartTrim(true);
+    }
+
+    void TrimNow()
+    {
+        if (!ramTrimming) StartTrim(false);
+    }
+
+    // Arka planda calisir, arayuz donmaz; ayni anda tek boşaltma
+    void StartTrim(bool toTarget)
+    {
+        ramTrimming = true;
+        ramToTarget = toTarget;
+        ramRunAvail = Memory.AvailMb();
+        ram.Trimmed(DateTime.Now);
+        UpdateRamCard();
+        IMemory mem = Memory;
+        List<string> exclude = new List<string>(settings.RamExclude);
+        int target = settings.RamTargetMb;
+        System.Threading.ThreadPool.QueueUserWorkItem(delegate
+        {
+            RamResult r = null;
+            try { r = RamTrim.Run(mem, exclude, target, toTarget); }
+            catch (Exception) { }
+            try { if (IsHandleCreated) BeginInvoke((MethodInvoker)delegate { OnTrimmed(r); }); }
+            catch (Exception) { }   // pencere kapandi
+        });
+    }
+
+    void OnTrimmed(RamResult r)
+    {
+        ramTrimming = false;
+        if (r != null)
+        {
+            ramLast = r;
+            if (ramTodayOn != r.At.Date) { ramTodayOn = r.At.Date; ramToday = 0; }
+            ramToday++;
+            ram.Trimmed(r.At);
+        }
+        UpdateRamCard();
+    }
+
+    // Kartin iki satiri: ozet ve "Ayarla >", son sonuc ve "Simdi bosalt >"
+    void UpdateRamCard()
+    {
+        if (ramCard == null) return;
+        string summary = RamText.Summary(settings.RamStartMb, settings.RamTargetMb).TrimEnd();
+        lblRamSummary.Text = summary;
+        int w = TextRenderer.MeasureText(summary, lblRamSummary.Font).Width + 12;   // kenar payi dahil: sigmazsa etiket kirilir
+        lblRamSummary.SetBounds(16, 40 + 30, w, 18);   // yazi, yandaki 22 px dugmenin yazisiyla ayni hizada
+        int bw = TextRenderer.MeasureText(btnRamSet.Text, btnRamSet.Font, new Size(int.MaxValue, 22), TextFormatFlags.NoPadding).Width + 24;
+        btnRamSet.SetBounds(16 + w, 40 + 27, bw, 22);
+
+        RamCardText t = RamText.Row(ramTrimming, ramToTarget, ramRunAvail, settings.RamStartMb, settings.RamTargetMb, ramLast,
+                                    ramTodayOn == DateTime.Today ? ramToday : 0);
+        lblRamHead.Text = t.Title;
+        bool badge = t.Badge != null;
+        ramBadge.Visible = badge;
+        if (badge)
+        {
+            ramBadge.Text = t.Badge;
+            ramBadge.Location = new Point(16, 40 + RowHeight + 28);
+        }
+        int left = badge ? ramBadge.Right + 8 : 16;
+        lblRamNote.SetBounds(left, 40 + RowHeight + (badge ? 30 : 27), ramCard.Width - 16 - left, badge ? 17 : 32);
+        lblRamNote.Text = t.Note;
+        btnRamNow.Enabled = !ramTrimming;
     }
 
     // ---- sicaklik korumasi ---------------------------------------------------
@@ -3568,8 +3894,10 @@ class MainForm : Form
         tgHeat.Checked = settings.HeatGuard;
         numHeatCpu.Value = settings.HeatCpu;
         numHeatGpu.Value = settings.HeatGpu;
+        tgRam.Checked = settings.RamGuard;
         tgUpdate.Checked = settings.UpdateCheck;
         syncing = was;
+        UpdateRamCard();
         lblThemeNote.Text = ThemeNotes[settings.ThemeMode];
         UpdateLangNote();
         notify.Visible = settings.TrayEnabled;
@@ -5280,6 +5608,7 @@ class MainForm : Form
         PollGpu();
         HeatTick(DateTime.Now, lastTemp, gpuPresent && seconds - gpuReadAt <= 6 ? gpu.TempC : -1);
         if (RefreshRate.Crossed(before, seconds, 10)) RefreshState(false);
+        if (RefreshRate.Crossed(before, seconds, RamGuard.CheckSeconds)) RamTick(DateTime.Now);
         ApplyInterval();   // priz ve ekran karti dongusu degismis olabilir
     }
 
